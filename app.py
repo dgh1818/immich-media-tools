@@ -146,6 +146,32 @@ def relative(path):
     return path.relative_to(ROOT).as_posix()
 
 
+def detect_directory_root(client, base):
+    directory = relative(base)
+    if directory in client.directory_roots:
+        return client.directory_roots[directory]
+    checked = 0
+    for index, (folder, dirs, files) in enumerate(os.walk(base, followlinks=False)):
+        if index >= 50:
+            break
+        folder = Path(folder)
+        dirs[:] = sorted(d for d in dirs if not (folder / d).is_symlink())
+        for name in sorted(files):
+            path = folder / name
+            if path.is_symlink() or path.suffix.lower() not in IMAGES | VIDEOS:
+                continue
+            checked += 1
+            root = client.detect_root_from_asset(relative(path), 'IMAGE' if path.suffix.lower() in IMAGES else 'VIDEO')
+            if root is not None:
+                client.directory_roots[directory] = root
+                return root
+            if checked >= 10:
+                break
+        if checked >= 10:
+            break
+    raise ValueError('无法自动识别图库路径，请确认该目录中有已导入的文件，或在连接 Immich 时手动指定路径。')
+
+
 def directories(directory):
     base = media_path(directory)
     if not base.is_dir():
@@ -458,7 +484,7 @@ class Handler(BaseHTTPRequestHandler):
                                           'address': client.address if client else '',
                                           'root': client.root if client else ''})
             if path == '/api/immich/connect':
-                client = ImmichClient(data.get('address', ''), data.get('root', ''))
+                client = ImmichClient(data.get('address', ''), data.get('root', ''), media_root=ROOT)
                 client.login(data.get('email'), data.get('password'))
                 with AUTH_LOCK:
                     IMMICH_CONNECTIONS[self.session_token()] = client
@@ -509,7 +535,8 @@ class Handler(BaseHTTPRequestHandler):
                         folder = media_path(data.get('directory', '.'))
                         if not folder.is_dir():
                             raise ValueError('请选择有效的图库目录')
-                        directory = posixpath.normpath(posixpath.join(client.root, relative(folder)))
+                        root = detect_directory_root(client, folder) if client.automatic_root else client.root
+                        directory = posixpath.normpath(posixpath.join(root, relative(folder)))
                     return self.respond(200, list_assets(config, client.user_id, data.get('offset', 0), directory))
                 if path == '/api/geo/preview':
                     asset_id = str(uuid.UUID(data['id']))

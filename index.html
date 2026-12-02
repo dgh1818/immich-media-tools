@@ -177,8 +177,11 @@
         <label class="field" for="immichAddress">Immich 地址</label><input class="input" id="immichAddress" type="url" placeholder="例如 http://192.168.1.10:2283" required>
         <label class="field" for="immichEmail">邮箱</label><input class="input" id="immichEmail" type="email" autocomplete="username" required>
         <label class="field" for="immichPassword">Immich 密码</label><input class="input" id="immichPassword" type="password" autocomplete="current-password" required>
-        <label class="field" for="immichRoot">Immich 中的图库根目录</label><input class="input" id="immichRoot" type="text" placeholder="例如 /photos" required>
-        <p class="hint">填写 Immich 容器中与本工具图库根目录对应的路径。例如同一文件夹在本工具中是 /media，在 Immich 中是 /photos，这里就填 /photos。密码只用于本次登录，不写入配置文件；连接会在服务重启后失效。</p>
+        <p class="hint">通常无需填写图库路径。首次关联时会查找已导入的同名文件并校验内容；密码只用于本次登录，不写入配置文件。</p>
+        <details id="immichRootDetails"><summary>手动指定图库路径（可选）</summary>
+          <label class="field" for="immichRoot">Immich 中的图库根目录</label><input class="input" id="immichRoot" type="text" placeholder="例如 /photos">
+          <p class="hint">填写 Immich 容器中与本工具 /media 对应的路径。</p>
+        </details>
         <div id="immichStatus" class="status" role="status"></div>
         <div class="actions modal-actions"><button class="btn secondary" type="button" id="immichDisconnect">断开连接</button><button class="btn primary" type="submit">连接</button></div>
       </form>
@@ -253,20 +256,20 @@
       $('immichSettings').textContent = info.connected ? 'Immich 已连接' : '连接 Immich';
       $('linkSelected').disabled = !info.connected; $('autoLink').disabled = !info.connected;
       if (!info.connected) $('autoLink').checked = false;
-      $('immichStatus').textContent = info.connected ? '已连接，图库根目录：' + info.root : '尚未连接';
+      $('immichStatus').textContent = info.connected ? '已连接，图库路径：' + (info.root || '将在处理时自动识别') : '尚未连接';
       return info.connected;
     } catch (error) { $('immichStatus').textContent = error.message; return false; }
   }
   $('immichSettings').onclick = () => {
     $('immichAddress').value = localStorage.getItem('immichAddress') || '';
     $('immichEmail').value = localStorage.getItem('immichEmail') || '';
-    $('immichRoot').value = localStorage.getItem('immichRoot') || '';
+    $('immichRoot').value = localStorage.getItem('immichRoot') || ''; $('immichRootDetails').open = false;
     $('immichPassword').value = ''; $('immichDialog').hidden = false; updateImmichStatus();
   };
   $('immichForm').onsubmit = async event => {
     event.preventDefault(); $('immichStatus').textContent = '正在连接…';
     try {
-      const details = {address:$('immichAddress').value, email:$('immichEmail').value, password:$('immichPassword').value, root:$('immichRoot').value};
+      const details = {address:$('immichAddress').value, email:$('immichEmail').value, password:$('immichPassword').value, root:$('immichRootDetails').open ? $('immichRoot').value : ''};
       await api('/api/immich/connect', details);
       localStorage.setItem('immichAddress', details.address); localStorage.setItem('immichEmail', details.email); localStorage.setItem('immichRoot', details.root);
       $('immichPassword').value = ''; await updateImmichStatus(); $('autoLink').checked = true; $('immichDialog').hidden = true;

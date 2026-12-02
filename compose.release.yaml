@@ -1,0 +1,15 @@
+services:
+  immich-media-tools:
+    image: ghcr.io/dgh1818/immich-media-tools:${CID_TOOL_IMAGE_TAG:-latest}
+    restart: unless-stopped
+    user: "${PUID:-1000}:${PGID:-1000}"
+    environment:
+      CID_STATE_DIR: /state
+    ports:
+      - "${BIND_ADDRESS:-127.0.0.1}:${PORT:-8765}:8765"
+    volumes:
+      - "${MEDIA_PATH:?请在 .env 中设置 MEDIA_PATH}:/media"
+      - "./state:/state"
+    read_only: true
+    tmpfs:
+      - /tmp

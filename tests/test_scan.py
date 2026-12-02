@@ -1,7 +1,9 @@
 import errno
 import os
+import tempfile
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import patch
 
 
@@ -26,6 +28,18 @@ class ScanTest(unittest.TestCase):
             'video': 'vivo_20251230_195613_102.mp4',
             'hasSidecar': False,
         }])
+
+    def test_directory_scope_discovers_and_reuses_mapping(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            folder = root / 'travel'
+            folder.mkdir()
+            (folder / 'photo.jpg').write_bytes(b'photo')
+            client = SimpleNamespace(directory_roots={}, detect_root_from_asset=lambda path, kind: '/photos')
+            with patch.object(app, 'ROOT', root):
+                self.assertEqual(app.detect_directory_root(client, folder), '/photos')
+                client.detect_root_from_asset = lambda path, kind: self.fail('should use cached mapping')
+                self.assertEqual(app.detect_directory_root(client, folder), '/photos')
 
 
 if __name__ == '__main__':

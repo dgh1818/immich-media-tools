@@ -37,7 +37,9 @@ CID_TOOL_PORT=8765
 # CID_TOOL_DB_NETWORK=mynet
 ```
 
-`CID_TOOL_MEDIA_PATH` 是 NAS 上要供工具浏览的照片目录；工具容器中的 `/media` 与 Immich 容器中的图库根目录必须指向相同文件，连接 Immich 时填写后者。`CID_TOOL_PUID` / `CID_TOOL_PGID` 应使用有权限访问该目录和状态目录的用户。既有 Immich `.env` 中的数据库变量继续由 Immich 本身使用，不要复制密码到 README 或网页。
+`CID_TOOL_MEDIA_PATH` 是 NAS 上要供工具浏览的照片目录。连接 Immich 时通常无需填写图库路径：首次关联动态照片时，工具查找当前账号已导入的同名文件，校验照片和视频的完整内容，再自动确定路径；按文件夹筛选地点时也会用已导入文件识别路径。校验只读取文件，不修改媒体或修改时间，但需要通过 Immich 下载一次用于识别的原文件。
+
+如果文件尚未导入、存在多个候选、两个容器中的相对目录结构不同，或服务器返回了转换后的原图而导致校验失败，可在连接设置的高级选项中手动填写 Immich 容器中与本工具 `/media` 对应的路径。`CID_TOOL_PUID` / `CID_TOOL_PGID` 应使用有权限访问该目录和状态目录的用户。既有 Immich `.env` 中的数据库变量继续由 Immich 本身使用，不要复制密码到 README 或网页。
 
 工具只能扫描已挂载且有读取权限的目录。扫描时如有子目录无法读取，页面会提示目录名称，请检查挂载和运行用户权限；没有挂载到工具的图库需要先在 Compose 中增加相应挂载。
 
@@ -55,11 +57,16 @@ docker compose -f docker-compose.yml -f docker-compose.immich.example.yml up -d 
 
 ## 单独运行
 
-只使用动态照片工具时，也可以在本目录复制并编辑 `.env.example`，然后执行：
+单独部署时，复制并编辑 `.env.example` 后可使用发布镜像：
 
 ```sh
 cp .env.example .env
-docker compose up -d --build
+mkdir -p state
+docker compose -f compose.release.yaml up -d
 ```
 
 单独运行时，若也要使用逆地理编码覆盖，需要保证容器能访问 Immich PostgreSQL，并在网页填写对应连接信息。默认数据库端口为 `5432`；Immich 网址无法推断数据库密码或 Docker 内部地址。
+
+## 让 AI 部署
+
+可以把本项目地址发给支持 Agent Skills 的 AI，请它阅读 [部署 Skill](.agents/skills/immich-media-tools-deploy/SKILL.md) 和 [AI 操作说明](AGENTS.md)，然后协助在 NAS 或 Docker 主机上部署。AI 会按实际环境确认媒体目录、访问方式和是否需要数据库功能；首次登录密码在工具网页设置。
