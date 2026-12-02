@@ -7,6 +7,8 @@ description: Guide users through obtaining a Petal Maps key and deploying the in
 
 本工具用于给外部图库的动态照片写入配对标识，并可选用 Petal Maps 修正地点；它独立于 Immich 服务端，支持官方服务器。以仓库的 [README](https://github.com/dgh1818/immich-media-tools/blob/main/README.md) 和 Compose 示例为准。NAS 操作全程使用用户的本地浏览器及其页面，不使用 SSH、终端或绕过页面的接口；先查看已有浏览器和登录状态。需要登录时询问用户使用浏览器已保存的凭据还是自己登录，验证码和手动输入交给用户；不要索取或输出密码、令牌、Key 和数据库凭据。
 
+在 Codex 中先检查顶层 `mcp__cua_repl.js` 是否可用；首次调用或重置后只执行 `await cua.getState()`，根据返回的浏览器和标签清单选择用户指定或已登录的本机浏览器，再按返回的文档使用 `cua.getTab(...)` 或 `cua.createBrowserTab(...)`。`functions.exec` 的 `ALL_TOOLS` 不包含所有顶层工具，不能仅因其中没有浏览器而声称不可用。其他客户端使用其提供的本地浏览器工具。
+
 1. 启动后确认用户要动态照片配对、地点修正或两者，以及 NAS 地址和访问方式；媒体目录先按步骤 4 从现有项目查找，不要求用户预先填写。需要地点修正或用途尚不明确时，用客户端提供的交互式选择工具询问：“你已有 Petal Maps API Key 吗？请不要在这里输入 Key。”选项为“已有，测试现成 Key”“没有，协助申请”“只配对动态照片”。Codex 中有 `request_user_input_async` 时使用它；其他客户端没有选择工具时通过聊天询问。用户已经说明的答案不要重复问，等待需要的回答后再执行对应步骤。只配对动态照片无需 Key。
 2. 有现成 Key 时优先复用并测试逆地理编码，不要求用户在问答或聊天中提供密钥；已有工具可在网页测试，尚未部署且没有可用的网页测试入口时，部署后立即通过步骤 7 测试。检查是否已有工具及状态目录；更新时沿用原项目和持久化挂载，不创建重复实例。查找现有 Immich 项目，用项目名、容器名和镜像请用户确认；不确定时请用户提供名称。
 3. 需要地点修正且没有现成 Key 时，使用或阅读 [Petal Maps 申请 Skill](https://github.com/dgh1818/immich_ohos/blob/v2.4.1-ohos-hdr/.agents/skills/immich-ohos-petal-map/SKILL.md)，协助用户登录华为开发者平台、确认或创建项目和应用、检查 Site API 能力并获取 API Key；衔接时保留用户已给出的回答。已有 Key 测试失败时，先排查权限、限制、额度和网络，再按用户选择开通服务或申请新 Key。如果已有同时支持地图和逆地理编码的 Key，可以共用；分别验证，不要误用 Client Secret 或静态图签名密钥。
