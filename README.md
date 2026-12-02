@@ -45,6 +45,8 @@ CID_TOOL_PORT=8765
 
 首次启动前创建示例默认的 `immich-media-tools-state` 目录，并确保上述运行用户可以读写它；也可以用 `CID_TOOL_STATE_PATH` 指定已有的可写状态目录。
 
+**通过 NAS 网页加入现有项目：**登录绿联 NAS 后进入“Docker → 项目 → Immich 项目 → Compose配置”；群晖可进入“Container Manager → 项目 → Immich 项目 → 详情 → YAML Configurations”，页面名称以实际版本为准。将示例中的 `immich-media-tools` 服务添加到现有 `services:` 下面，不要重复添加顶层 `services:` 或覆盖现有服务；在现有项目实际使用的 `.env` 中增加上面的配置，并检查数据库服务名、网络、媒体及状态目录。默认的 `127.0.0.1` 只能从 NAS 本机访问，需要其他设备访问时可改为 NAS 的局域网地址或使用反向代理。NAS 的重新部署可能影响整个项目，请先查看界面说明和实际变更。
+
 在 Immich 项目目录运行：
 
 ```sh
@@ -54,6 +56,8 @@ docker compose -f docker-compose.yml -f docker-compose.immich.example.yml up -d 
 标准 Immich Compose 的数据库服务名是 `database`，内部端口为 `5432`。如果你的项目更改了服务名，请修改示例中的 `CID_DB_HOST`；如果数据库在自定义网络，设置 `CID_TOOL_DB_NETWORK` 为原 Compose 文件中声明的网络名。以后用 Compose 管理该组合时也要带上两个 `-f` 文件。更新时先运行 `docker compose -f docker-compose.yml -f docker-compose.immich.example.yml pull immich-media-tools`，再执行上面的命令，不需要重建 Immich 服务。
 
 容器有权更新所连接数据库；应妥善保管工具访问密码，只在可信网络使用，跨不可信网络访问时通过 HTTPS 反向代理。网页输入的 Petal Maps Key 保存在持久化目录的 `/state/.env`（文件权限 `0600`），页面不回显密钥；Immich 密码和网页输入的数据库密码不写入配置文件。Compose 提供的数据库密码仍由 Docker 作为容器环境变量管理。`state/` 还保存工具密码的哈希，更新或重建容器时需保留。
+
+打开工具网页后，先设置工具访问密码，并通过“连接 Immich”登录自己的服务器。选择“逆地理编码”，确认数据库配置后点击“连接数据库”，再在 `Petal Maps API Key` 中填写并保存有逆地理编码权限的 Key。选择一张带坐标的媒体并预览结果；预览会调用华为服务，但不会写入地点。确认结果后再决定是否写回。
 
 ## 单独运行
 
@@ -69,4 +73,4 @@ docker compose -f compose.release.yaml up -d
 
 ## 让 AI 部署
 
-可以把本项目地址发给支持 Agent Skills 的 AI，请它阅读 [部署 Skill](.agents/skills/immich-media-tools-deploy/SKILL.md) 和 [AI 操作说明](AGENTS.md)，然后协助在 NAS 或 Docker 主机上部署。AI 会按实际环境确认媒体目录、访问方式和是否需要数据库功能；首次登录密码在工具网页设置。
+可以把本项目地址发给支持 Agent Skills 的 AI，请它阅读 [部署 Skill](.agents/skills/immich-media-tools-deploy/SKILL.md) 和 [AI 操作说明](AGENTS.md)，通过浏览器协助在 NAS 上部署，并按需加入现有 Immich 项目。需要地点修正时，AI 会先询问是否已有 Petal Maps Key：有则优先测试和复用，没有再协助申请；不要在聊天中发送 Key。申请步骤见 [Petal Maps 申请 Skill](https://github.com/dgh1818/immich_ohos/blob/v2.4.1-ohos-hdr/.agents/skills/immich-ohos-petal-map/SKILL.md)。AI 会按实际环境确认媒体目录、访问方式和是否需要数据库功能；首次登录密码在工具网页设置。只使用动态照片配对时无需 Key。
