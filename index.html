@@ -178,7 +178,7 @@
         <label class="field" for="immichEmail">邮箱</label><input class="input" id="immichEmail" type="email" autocomplete="username" required>
         <label class="field" for="immichPassword">Immich 密码</label><input class="input" id="immichPassword" type="password" autocomplete="current-password" required>
         <label class="field" for="immichRoot">Immich 中的图库根目录</label><input class="input" id="immichRoot" type="text" placeholder="例如 /photos" required>
-        <p class="hint">填写 Immich 容器中与本工具图库根目录对应的路径。密码只用于本次登录，不写入配置文件；连接会在服务重启后失效。</p>
+        <p class="hint">填写 Immich 容器中与本工具图库根目录对应的路径。例如同一文件夹在本工具中是 /media，在 Immich 中是 /photos，这里就填 /photos。密码只用于本次登录，不写入配置文件；连接会在服务重启后失效。</p>
         <div id="immichStatus" class="status" role="status"></div>
         <div class="actions modal-actions"><button class="btn secondary" type="button" id="immichDisconnect">断开连接</button><button class="btn primary" type="submit">连接</button></div>
       </form>
@@ -358,6 +358,7 @@
       const data = await api('/api/scan', {directory:$('directory').value.trim() || '.', crossDirectory});
       pairs = data.pairs; showPairs(); updateCount();
       $('status').textContent = '找到 ' + pairs.length + ' 组，' + (crossDirectory ? data.ambiguous + ' 个文件名存在多个候选' : '跳过 ' + data.ambiguous + ' 组存在多个候选的文件') + '。' + (data.truncated ? '结果已达到上限，请选择更小的目录。' : '');
+      if (data.unreadable?.length) $('status').textContent += ' 无法读取 ' + data.unreadable.length + ' 个目录：' + data.unreadable.slice(0, 3).join('、') + '。请检查容器挂载和目录权限。';
     } catch (error) { $('status').textContent = error.message; }
     finally { $('scan').disabled = false; }
   };

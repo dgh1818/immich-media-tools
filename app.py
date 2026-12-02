@@ -176,9 +176,12 @@ def scan(directory, cross_directory=False):
     base = media_path(directory)
     if not base.is_dir():
         raise ValueError('请选择目录')
-    pairs, ambiguous, all_groups = [], 0, {}
+    pairs, ambiguous, all_groups, unreadable = [], 0, {}, []
     truncated = False
-    for folder, dirs, files in os.walk(base, followlinks=False):
+    def on_error(error):
+        unreadable.append(relative(Path(error.filename)) if error.filename else '未知目录')
+
+    for folder, dirs, files in os.walk(base, followlinks=False, onerror=on_error):
         folder = Path(folder)
         dirs[:] = sorted(d for d in dirs if not (folder / d).is_symlink())
         groups = all_groups if cross_directory else {}
@@ -225,7 +228,7 @@ def scan(directory, cross_directory=False):
                     break
             if truncated:
                 break
-    return {'pairs': pairs, 'ambiguous': ambiguous, 'truncated': truncated}
+    return {'pairs': pairs, 'ambiguous': ambiguous, 'truncated': truncated, 'unreadable': unreadable}
 
 
 def metadata(image, video):

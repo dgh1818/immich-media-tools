@@ -39,6 +39,8 @@ CID_TOOL_PORT=8765
 
 `CID_TOOL_MEDIA_PATH` 是 NAS 上要供工具浏览的照片目录；工具容器中的 `/media` 与 Immich 容器中的图库根目录必须指向相同文件，连接 Immich 时填写后者。`CID_TOOL_PUID` / `CID_TOOL_PGID` 应使用有权限访问该目录和状态目录的用户。既有 Immich `.env` 中的数据库变量继续由 Immich 本身使用，不要复制密码到 README 或网页。
 
+工具只能扫描已挂载且有读取权限的目录。扫描时如有子目录无法读取，页面会提示目录名称，请检查挂载和运行用户权限；没有挂载到工具的图库需要先在 Compose 中增加相应挂载。
+
 首次启动前创建示例默认的 `immich-media-tools-state` 目录，并确保上述运行用户可以读写它；也可以用 `CID_TOOL_STATE_PATH` 指定已有的可写状态目录。
 
 在 Immich 项目目录运行：

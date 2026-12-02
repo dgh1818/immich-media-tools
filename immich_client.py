@@ -70,7 +70,7 @@ class ImmichClient:
         matches = [item for item in items if item.get('originalPath') == path
                    and item.get('ownerId') == self.user_id and item.get('type') == kind and item.get('libraryId')]
         if assets.get('nextCursor') or assets.get('nextPage') or len(matches) != 1:
-            raise ValueError('未能在 Immich 中唯一找到文件：' + relative_path)
+            raise ValueError('未能在当前账户的外部图库唯一找到文件：' + path + '。请检查 Immich 图库根目录及文件是否已导入。')
         return matches[0]
 
     def resolve_pair(self, image, video):
