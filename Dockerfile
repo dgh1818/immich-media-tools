@@ -17,7 +17,7 @@ LABEL org.opencontainers.image.source="https://github.com/dgh1818/immich-media-t
 
 WORKDIR /app
 COPY --from=exiftool /opt/exiftool /opt/exiftool
-COPY app.py geocode.py immich_client.py embedded.py heif_xmp.config index.html ./
+COPY app.py geocode.py immich_client.py embedded.py legacy_live_photo.py heif_xmp.config index.html i18n.js ./
 ENV CID_MEDIA_ROOT=/media CID_TOOL_PORT=8765 PYTHONUNBUFFERED=1 PATH="/opt/exiftool:${PATH}"
 EXPOSE 8765
 CMD ["python", "app.py"]

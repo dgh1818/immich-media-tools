@@ -20,6 +20,7 @@ from urllib.parse import parse_qs, urlsplit
 from embedded import embed_pair, fcntl, lock_pair, pending_pair, recover_pair
 from geocode import database_config, database_defaults, list_assets, reverse_geocode, update_asset, verify_database
 from immich_client import ImmichClient
+from legacy_live_photo import extract_legacy, inspect_legacy
 
 
 ROOT = Path(os.environ.get('CID_MEDIA_ROOT', '/media')).resolve(strict=True)
@@ -41,6 +42,7 @@ GEO_PREVIEWS = {}
 GEO_CACHE = {}
 SESSION_SECONDS = 7 * 24 * 60 * 60
 HTML = Path(__file__).with_name('index.html').read_bytes()
+I18N = Path(__file__).with_name('i18n.js').read_bytes()
 
 
 def read_geo_key():
@@ -264,6 +266,30 @@ def scan(directory, cross_directory=False):
     return {'pairs': pairs, 'ambiguous': ambiguous, 'truncated': truncated, 'unreadable': unreadable}
 
 
+def scan_legacy(directory):
+    base = media_path(directory)
+    if not base.is_dir():
+        raise ValueError('请选择目录')
+    items, unreadable = [], []
+    def on_error(error):
+        unreadable.append(relative(Path(error.filename)) if error.filename else '未知目录')
+    for folder, dirs, files in os.walk(base, followlinks=False, onerror=on_error):
+        folder = Path(folder)
+        dirs[:] = sorted(d for d in dirs if d != 'Immich-Moving-Photos' and not (folder / d).is_symlink())
+        for name in sorted(files):
+            path = folder / name
+            if path.is_symlink() or path.suffix.lower() not in ('.jpg', '.jpeg'):
+                continue
+            try:
+                if inspect_legacy(path):
+                    items.append({'image': relative(path)})
+                    if len(items) >= MAX_PAIRS:
+                        return {'items': items, 'unreadable': unreadable, 'truncated': True}
+            except (OSError, ValueError):
+                unreadable.append(relative(path))
+    return {'items': items, 'unreadable': unreadable, 'truncated': False}
+
+
 def metadata(image, video):
     command = [EXIFTOOL, '-j', '-G1', '-a', '-n', '-Make', '-Model', '-DateTimeOriginal', '-XMP',
                '-ContentIdentifier', '-MediaGroupUUID', str(image), str(video)]
@@ -396,6 +422,8 @@ class Handler(BaseHTTPRequestHandler):
         route = urlsplit(self.path).path
         if route == '/':
             self.respond(200, HTML, 'text/html; charset=utf-8')
+        elif route == '/i18n.js':
+            self.respond(200, I18N, 'text/javascript; charset=utf-8')
         elif route == '/api/session':
             self.respond(200, {'authenticated': self.authorized(), 'setupRequired': AUTH_RECORD is None})
         elif not self.authorized():
@@ -413,12 +441,16 @@ class Handler(BaseHTTPRequestHandler):
             except (OSError, ValueError, KeyError, IndexError, subprocess.SubprocessError):
                 pass
             self.respond(404, {'error': '没有可用的图片预览'})
-        elif route == '/media':
+        elif route in ('/media', '/legacy-video'):
             try:
                 path = media_path(parse_qs(urlsplit(self.path).query)['path'][0])
                 if not path.is_file() or path.suffix.lower() not in IMAGES | VIDEOS:
                     raise ValueError('不支持的媒体文件')
-                size = path.stat().st_size
+                bounds = inspect_legacy(path) if route == '/legacy-video' else None
+                if route == '/legacy-video' and bounds is None:
+                    raise ValueError('没有可预览的视频')
+                offset = bounds[0] if bounds else 0
+                size = bounds[1] - offset if bounds else path.stat().st_size
                 start, end = 0, size - 1
                 requested = self.headers.get('Range')
                 if requested:
@@ -433,7 +465,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.respond(404, {'error': '媒体文件不可用'})
             try:
                 self.send_response(206 if requested else 200)
-                self.send_header('Content-Type', mimetypes.guess_type(path.name)[0] or 'application/octet-stream')
+                self.send_header('Content-Type', 'video/mp4' if bounds else mimetypes.guess_type(path.name)[0] or 'application/octet-stream')
                 self.send_header('Content-Length', str(end - start + 1))
                 self.send_header('Accept-Ranges', 'bytes')
                 self.send_header('X-Content-Type-Options', 'nosniff')
@@ -441,7 +473,7 @@ class Handler(BaseHTTPRequestHandler):
                     self.send_header('Content-Range', f'bytes {start}-{end}/{size}')
                 self.end_headers()
                 with path.open('rb') as media:
-                    media.seek(start)
+                    media.seek(offset + start)
                     remaining = end - start + 1
                     while remaining:
                         chunk = media.read(min(remaining, 256 * 1024))
@@ -520,10 +552,20 @@ class Handler(BaseHTTPRequestHandler):
                     GEO_CACHE.pop(self.session_token(), None)
                 return self.respond(200, {'connected': False})
             if path == '/api/geo/status':
+                token = self.session_token()
                 with AUTH_LOCK:
-                    connected = self.session_token() in GEO_CONNECTIONS
+                    config = GEO_CONNECTIONS.get(token)
+                    client = IMMICH_CONNECTIONS.get(token)
                     has_key = bool(read_geo_key())
-                return self.respond(200, {'connected': connected, 'defaults': database_defaults(), 'hasKey': has_key})
+                connected = False
+                if config and client:
+                    try:
+                        verify_database(config, client.user_id, client.email)
+                        with AUTH_LOCK:
+                            connected = GEO_CONNECTIONS.get(token) is config and IMMICH_CONNECTIONS.get(token) is client
+                    except ValueError:
+                        pass
+                return self.respond(200, {'connected': connected, 'configured': bool(config), 'defaults': database_defaults(), 'hasKey': has_key})
             if path == '/api/geo/key':
                 with AUTH_LOCK:
                     save_geo_key(data.get('key'))
@@ -611,6 +653,22 @@ class Handler(BaseHTTPRequestHandler):
                 return self.respond(200, directories(data.get('directory', '.')))
             if path == '/api/scan':
                 return self.respond(200, scan(data.get('directory', '.'), data.get('crossDirectory') is True))
+            if path == '/api/legacy/scan':
+                return self.respond(200, scan_legacy(data.get('directory', '.')))
+            if path == '/api/legacy/extract':
+                selected = data.get('images', [])
+                if not isinstance(selected, list) or not selected or len(selected) > MAX_PAIRS:
+                    raise ValueError('请选择要提取的合体动态照片')
+                results = []
+                with WRITE_LOCK:
+                    for name in selected:
+                        try:
+                            image = media_path(name)
+                            photo, video, cid = extract_legacy(image)
+                            results.append({'image': name, 'photo': relative(photo), 'video': relative(video), 'cid': cid})
+                        except (ValueError, OSError, subprocess.SubprocessError) as error:
+                            results.append({'image': name, 'error': str(error)})
+                return self.respond(200, {'results': results})
             if path == '/api/inspect':
                 return self.respond(200, inspect(*pair_paths(data['image'], data['video'])))
             if path == '/api/write':

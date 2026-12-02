@@ -62,9 +62,11 @@
     .results-toolbar .btn { padding: 8px 11px; font-size: 12px; }
     .write-actions { margin-top: 14px; } .write-actions .btn { flex: 1; min-width: 140px; }
     .activity-log { max-height: 240px; min-height: 80px; overflow: auto; padding: 12px; border-radius: 10px; background: #f6f8fd; color: #53627d; }
+    .geo-panel { margin-top: 18px; }
+    .status-dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; background: #d44f5c; flex: none; }
+    .status-dot.connected { background: #27a66c; }
     .modal-backdrop { position: fixed; inset: 0; z-index: 10; display: grid; place-items: center; padding: 20px; background: #202b4670; backdrop-filter: blur(3px); }
     .modal { width: min(520px,100%); max-height: min(640px,90vh); overflow: auto; border-radius: 18px; padding: 24px; background: white; box-shadow: 0 24px 70px #17234230; }
-    .geo-modal { width: min(980px,100%); max-height: 92vh; }
     .geo-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 0 12px; }
     .geo-list { max-height: 360px; overflow: auto; border: 1px solid #edf0f6; border-radius: 10px; margin-top: 14px; }
     .geo-item { display: flex; gap: 10px; padding: 12px; border-bottom: 1px solid #edf0f6; align-items: flex-start; }
@@ -90,7 +92,8 @@
 <body>
   <section id="authScreen" class="auth-screen" hidden>
     <div class="auth-card">
-      <div class="brand"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="3" y="5" width="18" height="15" rx="3"/><circle cx="12" cy="12.5" r="3.4"/><path d="M8 5l1-2h6l1 2"/></svg></span><div><strong>动态照片配对工具</strong><small>LIVE PHOTO PAIRING</small></div></div>
+      <div style="text-align:right"><button type="button" class="btn quiet" data-language>English</button></div>
+      <div class="brand"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="3" y="5" width="18" height="15" rx="3"/><circle cx="12" cy="12.5" r="3.4"/><path d="M8 5l1-2h6l1 2"/></svg></span><div><strong>Immich 媒体工具</strong><small>LIVE PHOTO · PETAL MAPS</small></div></div>
       <h1 id="authTitle">欢迎回来</h1>
       <p id="authDescription">输入访问密码，继续管理你的动态照片。</p>
       <form id="authForm">
@@ -105,10 +108,10 @@
 
   <div id="appScreen" class="shell" hidden>
     <header class="topbar">
-      <div class="brand"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="3" y="5" width="18" height="15" rx="3"/><circle cx="12" cy="12.5" r="3.4"/><path d="M8 5l1-2h6l1 2"/></svg></span><div><strong>动态照片配对工具</strong><small>LIVE PHOTO PAIRING</small></div></div>
-      <div class="top-actions"><button id="geoOpen" class="btn secondary">逆地理编码</button><button id="immichSettings" class="btn secondary">连接 Immich</button><button id="settings" class="btn secondary">密码设置</button><button id="logout" class="btn quiet">退出</button></div>
+      <div class="brand"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="3" y="5" width="18" height="15" rx="3"/><circle cx="12" cy="12.5" r="3.4"/><path d="M8 5l1-2h6l1 2"/></svg></span><div><strong>Immich 媒体工具</strong><small>LIVE PHOTO · PETAL MAPS</small></div></div>
+      <div class="top-actions"><button type="button" class="btn quiet" data-language>English</button><button id="geoOpen" class="btn secondary">逆地理编码</button><button id="immichSettings" class="btn secondary">连接 Immich</button><button id="settings" class="btn secondary">密码设置</button><button id="logout" class="btn quiet">退出</button></div>
     </header>
-    <div class="hero"><div class="eyebrow">LIVE PHOTO · IMMICH</div><h1>让动态照片重新配对</h1><p>选择 NAS 文件夹，预览并确认同名照片和视频。工具会为选中的文件创建配对信息，供官方 Immich 读取。</p></div>
+    <div class="hero"><div class="eyebrow">LIVE PHOTO · PETAL MAPS</div><h1>管理动态照片与地点</h1><p>为同名照片和视频创建配对信息，也可以使用 Petal Maps 预览并更新 Immich 中的地点。</p></div>
     <main class="workspace">
       <div class="stack">
         <section class="card">
@@ -137,6 +140,13 @@
           <div class="row write-actions"><button class="btn primary" id="write">写入配对标识</button><button class="btn secondary" id="stop" disabled>停止后续处理</button></div>
           <p class="hint">内嵌方式会修改媒体内容，但会保留原来的修改时间。已有配对标识、不支持的结构及部分已有 XMP 的文件会跳过。连接 Immich 后可直接关联，不触发逆地理编码。</p>
           <pre id="results" role="status"></pre>
+        </section>
+        <section class="card">
+          <div class="section-head"><div><h2>提取旧版合体动态照片</h2><p class="subtext">从 JPEG 中提取照片和视频并写入相同的配对标识</p></div></div>
+          <p class="hint">使用上方选择的图库目录。原文件保持不变，结果保存在同目录的 Immich-Moving-Photos 文件夹中；请先预览并选择。</p>
+          <div class="row write-actions"><button class="btn secondary" id="legacyScan">查找合体照片</button><button class="btn primary" id="legacyWrite" disabled>提取所选照片</button></div>
+          <div id="legacyStatus" class="status" role="status"></div>
+          <div id="legacyList"></div>
         </section>
         <section class="card">
           <div class="section-head"><div><h2>操作日志</h2><p class="subtext">记录本次扫描、处理与地点更新</p></div><button class="btn quiet" id="clearLog">清空</button></div>
@@ -192,9 +202,9 @@
       </form>
     </section>
   </div>
-  <div id="geoDialog" class="modal-backdrop" hidden>
-    <section class="modal geo-modal" role="dialog" aria-modal="true" aria-labelledby="geoTitle">
-      <div class="modal-head"><div><h2 id="geoTitle">Petal Maps 逆地理编码</h2><p class="subtext">为选中的照片或视频预览地点，再写回 Immich。</p></div><button class="btn quiet" data-close="geoDialog" aria-label="关闭">×</button></div>
+  <div id="geoDialog" class="card geo-panel" hidden>
+    <section aria-labelledby="geoTitle">
+      <div class="section-head"><div><h2 id="geoTitle">Petal Maps 逆地理编码</h2><p class="subtext">为选中的照片或视频预览地点，再写回 Immich。</p></div></div>
       <p class="hint">先连接 Immich。与 Immich 放在同一个 Compose 项目时可自动使用数据库配置；只处理当前账户。每个不同坐标会调用 Petal Maps 并消耗相应额度。</p>
       <details id="geoDbDetails"><summary>数据库连接设置</summary>
         <div class="geo-grid">
@@ -205,7 +215,7 @@
         </div>
         <label class="field" for="geoDbPassword">数据库密码</label><input class="input" id="geoDbPassword" type="password" autocomplete="off" placeholder="已通过 Compose 配置时可留空">
       </details>
-      <div class="row" style="margin-top:14px"><button class="btn secondary" id="geoConnect">连接数据库</button><span class="muted" id="geoDbStatus">尚未连接</span></div>
+      <div class="row" style="margin-top:14px"><button class="btn secondary" id="geoConnect">连接数据库</button><span class="status-dot" id="geoDbIndicator" aria-hidden="true"></span><span class="muted" id="geoDbStatus" role="status">数据库未连接</span></div>
       <div class="geo-grid">
         <div><label class="field" for="geoKey">Petal Maps API Key</label><div class="row"><input class="input path-input" id="geoKey" type="password" autocomplete="off" placeholder="填写可调用逆地理编码的 Key"><button class="btn secondary" id="geoSaveKey">保存</button></div><span class="muted" id="geoKeyStatus">填写后自动保存到容器的持久化目录</span></div>
         <div><label class="field" for="geoScope">处理范围</label><select class="input" id="geoScope"><option value="all">当前账户的全部媒体</option><option value="directory">主界面选择的文件夹及子目录</option></select></div>
@@ -217,11 +227,13 @@
       <p class="hint">只更新数据库中的国家、省和城市，不改照片、视频或文件修改时间，也不启动全图库作业。之后若重新提取元数据，服务器可能再次覆盖这些地点。</p>
     </section>
   </div>
+<script src="/i18n.js"></script>
 <script>
-  let pairs = [], stopRequested = false, setupRequired = false, folderCurrent = '.', folderParent = null;
+  let pairs = [], legacyItems = [], stopRequested = false, setupRequired = false, folderCurrent = '.', folderParent = null;
   let geoItems = [], geoOffset = 0, geoMore = false, geoStopRequested = false, geoHasKey = false;
-  let geoKeyPending = Promise.resolve();
+  let geoKeyPending = Promise.resolve(), geoStatusLoading = false, geoConnecting = false, geoStatusVersion = 0;
   const $ = id => document.getElementById(id);
+  $('appScreen').append($('geoDialog')); $('geoDialog').hidden = false;
   let activityLog = [];
   try { activityLog = JSON.parse(sessionStorage.getItem('mediaActivityLog') || '[]'); if (!Array.isArray(activityLog)) activityLog = []; } catch (_) {}
   function showActivityLog() { $('activityLog').textContent = activityLog.join('\n') || '暂无日志'; $('activityLog').scrollTop = $('activityLog').scrollHeight; }
@@ -250,7 +262,7 @@
     $('authForm').reset(); $('authError').textContent = '';
     $('authScreen').hidden = false; $('appScreen').hidden = true;
   }
-  function showApp() { $('authScreen').hidden = true; $('appScreen').hidden = false; updateImmichStatus(); }
+  function showApp() { $('authScreen').hidden = true; $('appScreen').hidden = false; updateImmichStatus(); refreshGeoStatus(true); }
   $('authForm').onsubmit = async event => {
     event.preventDefault(); $('authError').textContent = '';
     if (setupRequired && $('authPassword').value !== $('authConfirm').value) { $('authError').textContent = '两次输入的密码不一致。'; return; }
@@ -287,13 +299,14 @@
     try {
       const details = {address:$('immichAddress').value, email:$('immichEmail').value, password:$('immichPassword').value, root:$('immichRootDetails').open ? $('immichRoot').value : ''};
       await api('/api/immich/connect', details);
+      setDbState(false, '数据库未连接');
       localStorage.setItem('immichAddress', details.address); localStorage.setItem('immichEmail', details.email); localStorage.setItem('immichRoot', details.root);
       $('immichPassword').value = ''; await updateImmichStatus(); $('autoLink').checked = true; $('immichDialog').hidden = true;
       logActivity('Immich 已连接');
     } catch (error) { $('immichStatus').textContent = error.message; logActivity('Immich 连接失败，请检查连接设置'); }
   };
-  $('immichDisconnect').onclick = async () => { await api('/api/immich/disconnect', {}); await updateImmichStatus(); };
-  $('logout').onclick = async () => { try { await api('/api/logout', {}); } finally { pairs = []; geoItems = []; $('geoKey').value = ''; $('clearLog').click(); showPairs(); showAuth(false); } };
+  $('immichDisconnect').onclick = async () => { await api('/api/immich/disconnect', {}); setDbState(false, '数据库未连接'); await updateImmichStatus(); };
+  $('logout').onclick = async () => { try { await api('/api/logout', {}); } finally { pairs = []; legacyItems = []; geoItems = []; $('legacyList').replaceChildren(); $('legacyStatus').textContent = ''; $('legacyWrite').disabled = true; $('geoKey').value = ''; $('clearLog').click(); showPairs(); showAuth(false); } };
   document.querySelectorAll('[data-close]').forEach(button => button.onclick = () => { $(button.dataset.close).hidden = true; });
   document.querySelectorAll('.modal-backdrop').forEach(dialog => dialog.addEventListener('click', event => { if (event.target === dialog) dialog.hidden = true; }));
   function addText(parent, tag, value, cls) {
@@ -319,6 +332,52 @@
   $('chooseFolder').onclick = () => { $('folderDialog').hidden = false; loadFolders($('directory').value.trim() || '.'); };
   $('folderUp').onclick = () => { if (folderParent !== null) loadFolders(folderParent); };
   $('confirmFolder').onclick = () => { $('directory').value = folderCurrent; $('folderDialog').hidden = true; };
+  $('legacyScan').onclick = async () => {
+    $('legacyScan').disabled = true; $('legacyWrite').disabled = true; $('legacyStatus').textContent = '正在扫描…';
+    $('legacyList').replaceChildren(); legacyItems = [];
+    try {
+      const data = await api('/api/legacy/scan', {directory:$('directory').value.trim() || '.'});
+      legacyItems = data.items;
+      $('legacyStatus').textContent = '找到合体照片：' + legacyItems.length + (data.truncated ? '；结果已达到上限，请选择更小的目录。' : '');
+      if (data.unreadable.length) $('legacyStatus').textContent += ' 无法读取的文件或目录：' + data.unreadable.length;
+      legacyItems.forEach((item, index) => {
+        const row = document.createElement('div'); row.className = 'pair';
+        const label = document.createElement('label'); label.className = 'pair-label';
+        const input = document.createElement('input'); input.type = 'checkbox'; input.className = 'legacy-choice'; input.value = index;
+        label.append(input); addText(label, 'span', item.image, 'file-name'); row.append(label);
+        const details = document.createElement('details'); addText(details, 'summary', '预览照片和视频');
+        details.addEventListener('toggle', () => {
+          if (!details.open || details.dataset.loaded) return; details.dataset.loaded = '1';
+          const preview = document.createElement('div'); preview.className = 'preview'; details.append(preview);
+          const photoBox = addText(preview, 'div', '', 'media-box'); addText(photoBox, 'div', '照片');
+          const image = document.createElement('img'); image.alt = '照片预览'; image.src = '/media?path=' + encodeURIComponent(item.image); photoBox.append(image);
+          const videoBox = addText(preview, 'div', '', 'media-box'); addText(videoBox, 'div', '视频');
+          const video = document.createElement('video'); video.controls = true; video.preload = 'metadata'; video.src = '/legacy-video?path=' + encodeURIComponent(item.image); videoBox.append(video);
+        });
+        row.append(details); $('legacyList').append(row);
+      });
+      $('legacyWrite').disabled = !legacyItems.length; logActivity($('legacyStatus').textContent);
+    } catch (error) { $('legacyStatus').textContent = error.message; logActivity('扫描失败：' + error.message); }
+    finally { $('legacyScan').disabled = false; }
+  };
+  $('legacyWrite').onclick = async () => {
+    const selected = [...document.querySelectorAll('.legacy-choice:checked')];
+    if (!selected.length) { $('legacyStatus').textContent = '请先选择文件。'; return; }
+    if (!confirm(translateMessage('将所选合体照片提取到新文件夹，原文件保持不变。继续吗？'))) return;
+    $('legacyScan').disabled = true; $('legacyWrite').disabled = true;
+    try {
+      for (const input of selected) {
+        const item = legacyItems[Number(input.value)];
+        $('legacyStatus').textContent = '正在提取…';
+        const data = await api('/api/legacy/extract', {images:[item.image]});
+        const result = data.results[0];
+        const message = result.error ? item.image + ': ' + result.error : item.image + ': ' + result.photo + ' / ' + result.video;
+        if (!result.error) { input.checked = false; input.disabled = true; }
+        logActivity(message); $('legacyStatus').textContent = message;
+      }
+    } catch (error) { $('legacyStatus').textContent = error.message; logActivity('处理已中断：' + error.message); }
+    finally { $('legacyScan').disabled = false; $('legacyWrite').disabled = false; }
+  };
   function selection() { return [...document.querySelectorAll('.choice:checked')].map(input => pairs[Number(input.value)]); }
   function updateCount() { $('count').textContent = '已选择 ' + selection().length + ' 组'; }
   function showPairs() {
@@ -390,7 +449,7 @@
   $('stop').onclick = () => { stopRequested = true; $('stop').disabled = true; };
   $('linkSelected').onclick = async () => {
     const selected = selection(); if (!selected.length) { $('results').textContent = '请先选择文件。'; return; }
-    if (!confirm('将所选 ' + selected.length + ' 组照片和视频关联到 Immich，请确认配对正确。')) return;
+    if (!confirm(translateMessage('将所选 ' + selected.length + ' 组照片和视频关联到 Immich，请确认配对正确。'))) return;
     const messages = [];
     logActivity('开始关联 ' + selected.length + ' 组媒体');
     for (const pair of selected) {
@@ -405,7 +464,7 @@
     const customCid = $('cid').value.trim();
     if (customCid && selected.length !== 1) { $('results').textContent = '手动指定 CID 时只能选择一组。'; return; }
     const mode = document.querySelector('input[name=writeMode]:checked').value;
-    if (!confirm('将为 ' + selected.length + ' 组文件' + (mode === 'embedded' ? '写入文件内' : '创建 XMP 侧车') + '。请确认每组照片和视频属于同一张动态照片。')) return;
+    if (!confirm(translateMessage('将为 ' + selected.length + ' 组文件' + (mode === 'embedded' ? '写入文件内' : '创建 XMP 侧车') + '。请确认每组照片和视频属于同一张动态照片。'))) return;
     $('write').disabled = true; $('stop').disabled = false; stopRequested = false;
     const messages = [];
     logActivity('开始处理 ' + selected.length + ' 组媒体（' + (mode === 'embedded' ? '写入媒体文件' : '生成 XMP 侧车') + '）');
@@ -424,26 +483,40 @@
     } catch (error) { messages.push('处理已中断：' + error.message); logActivity(messages[messages.length - 1]); }
     finally { $('results').textContent = messages.join('\n'); $('write').disabled = false; $('stop').disabled = true; showPairs(); updateCount(); logActivity('本次处理结束'); }
   };
-  $('geoOpen').onclick = async () => {
-    $('geoDialog').hidden = false; $('geoStatus').textContent = '';
+  function setDbState(connected, message) {
+    geoStatusVersion++;
+    $('geoDbIndicator').classList.toggle('connected', connected);
+    $('geoDbStatus').textContent = message || (connected ? '数据库已连接' : '数据库未连接');
+  }
+  async function refreshGeoStatus(initialize = false) {
+    if (geoStatusLoading || geoConnecting) return;
+    geoStatusLoading = true;
+    const version = geoStatusVersion;
     try {
       const data = await api('/api/geo/status', {}), defaults = data.defaults;
-      let host = defaults.host;
-      if (!host) { try { host = new URL(localStorage.getItem('immichAddress')).hostname; } catch (_) {} }
-      $('geoHost').value = host || ''; $('geoPort').value = defaults.port; $('geoUser').value = defaults.user; $('geoDbName').value = defaults.database;
-      $('geoDbPassword').value = ''; $('geoDbDetails').open = !defaults.hasPassword;
-      geoHasKey = data.hasKey; $('geoKey').value = '';
-      $('geoKeyStatus').textContent = geoHasKey ? 'Key 已保存，留空即可使用；填写新 Key 可替换' : '填写后自动保存到容器的持久化目录';
-      $('geoDbStatus').textContent = data.connected ? '数据库已连接' : (defaults.hasPassword ? '已读取 Compose 配置，请连接数据库' : '请填写数据库连接信息');
-    } catch (error) { $('geoStatus').textContent = error.message; }
-  };
+      if (version !== geoStatusVersion) return;
+      if (initialize) {
+        let host = defaults.host;
+        if (!host) { try { host = new URL(localStorage.getItem('immichAddress')).hostname; } catch (_) {} }
+        $('geoHost').value = host || ''; $('geoPort').value = defaults.port; $('geoUser').value = defaults.user; $('geoDbName').value = defaults.database;
+        $('geoDbPassword').value = ''; $('geoDbDetails').open = !defaults.hasPassword;
+        geoHasKey = data.hasKey; $('geoKey').value = '';
+        $('geoKeyStatus').textContent = geoHasKey ? 'Key 已保存，留空即可使用；填写新 Key 可替换' : '填写后自动保存到容器的持久化目录';
+      }
+      setDbState(data.connected, data.connected ? '数据库已连接' : (data.configured ? '数据库连接失败' : '数据库未连接'));
+    } catch (error) { if (version === geoStatusVersion) setDbState(false, '数据库连接状态不可用'); }
+    finally { geoStatusLoading = false; }
+  }
+  $('geoOpen').onclick = () => $('geoDialog').scrollIntoView({behavior:'smooth'});
+  setInterval(() => { if (!$('appScreen').hidden && document.visibilityState === 'visible') refreshGeoStatus(); }, 30000);
   $('geoConnect').onclick = async () => {
-    $('geoDbStatus').textContent = '正在连接…';
+    geoConnecting = true; setDbState(false, '正在连接…');
     try {
       await api('/api/geo/connect', {host:$('geoHost').value, port:$('geoPort').value, user:$('geoUser').value, database:$('geoDbName').value, password:$('geoDbPassword').value});
-      $('geoDbPassword').value = ''; $('geoDbStatus').textContent = '数据库已连接'; $('geoDbDetails').open = false;
+      $('geoDbPassword').value = ''; setDbState(true); $('geoDbDetails').open = false;
       logActivity('地点数据库已连接');
-    } catch (error) { $('geoDbStatus').textContent = error.message; logActivity('地点数据库连接失败，请检查连接设置'); }
+    } catch (error) { setDbState(false, error.message); logActivity('地点数据库连接失败，请检查连接设置'); }
+    finally { geoConnecting = false; }
   };
   function queueGeoKeySave() {
     geoKeyPending = geoKeyPending.catch(() => {}).then(async () => {
@@ -507,7 +580,7 @@
   $('geoApply').onclick = async () => {
     const selected = geoItems.filter(item => item.selected && item.place);
     if (!selected.length) { $('geoStatus').textContent = '请先选择并预览媒体。'; return; }
-    if (!confirm('将把 ' + selected.length + ' 项的预览地点写入 Immich 数据库，确认继续？')) return;
+    if (!confirm(translateMessage('将把 ' + selected.length + ' 项的预览地点写入 Immich 数据库，确认继续？'))) return;
     $('geoApply').disabled = true; $('geoStatus').textContent = '正在写入…';
     try {
       const data = await api('/api/geo/apply', {ids:selected.map(item => item.id)});
