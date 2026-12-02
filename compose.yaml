@@ -1,0 +1,16 @@
+services:
+  livephoto-cid:
+    build: .
+    restart: unless-stopped
+    user: "${PUID:-1000}:${PGID:-1000}"
+    environment:
+      CID_TOOL_PASSWORD: "${CID_TOOL_PASSWORD:-}"
+      CID_STATE_DIR: /state
+    ports:
+      - "${BIND_ADDRESS:-127.0.0.1}:${PORT:-8765}:8765"
+    volumes:
+      - "${MEDIA_PATH:?请在 .env 中设置 MEDIA_PATH}:/media"
+      - "./state:/state"
+    read_only: true
+    tmpfs:
+      - /tmp

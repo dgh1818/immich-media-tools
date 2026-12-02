@@ -1,0 +1,474 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>动态照片配对工具</title>
+  <style>
+    :root { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei", sans-serif; color: #202a42; background: #f5f7fc; font-synthesis: none; }
+    * { box-sizing: border-box; } body { margin: 0; } [hidden] { display: none !important; }
+    button, input { font: inherit; } button { cursor: pointer; }
+    .shell { max-width: 1180px; margin: auto; padding: 30px 24px 56px; }
+    .topbar { display: flex; justify-content: space-between; align-items: center; gap: 16px; margin-bottom: 28px; }
+    .brand { display: flex; align-items: center; gap: 12px; min-width: 0; }
+    .brand-mark { display: grid; place-items: center; width: 44px; height: 44px; flex: none; color: white; border-radius: 14px; background: linear-gradient(140deg,#5678f2,#7357dc); box-shadow: 0 7px 18px #6977df40; }
+    .brand-mark svg { width: 25px; height: 25px; } .brand strong { display: block; font-size: 16px; letter-spacing: .02em; }
+    .brand small { display: block; color: #8893a8; margin-top: 3px; font-size: 12px; }
+    .top-actions, .row, .actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .btn { border: 1px solid transparent; border-radius: 10px; padding: 10px 16px; font-weight: 600; transition: background .18s, transform .18s, border .18s; }
+    .btn:hover:not(:disabled) { transform: translateY(-1px); } .btn:disabled { opacity: .48; cursor: not-allowed; }
+    .primary { color: #fff; background: #536ee9; box-shadow: 0 5px 14px #526fe52b; }
+    .primary:hover:not(:disabled) { background: #445fdc; }
+    .secondary { color: #425272; background: #fff; border-color: #e1e6f0; }
+    .secondary:hover:not(:disabled) { background: #f5f7ff; border-color: #c8d2ef; }
+    .quiet { color: #64718a; background: transparent; } .quiet:hover { background: #e9edf8; }
+    .hero { padding: 28px 32px; border-radius: 20px; color: #fff; background: linear-gradient(116deg,#344eab,#6267d2 62%,#8a71d9); position: relative; overflow: hidden; }
+    .hero::after { content: ""; position: absolute; width: 280px; height: 280px; border: 44px solid #ffffff12; border-radius: 50%; right: -55px; top: -115px; pointer-events: none; }
+    .eyebrow { font-size: 12px; font-weight: 700; letter-spacing: .12em; opacity: .76; }
+    h1 { font-size: 26px; margin: 8px 0 8px; letter-spacing: -.02em; }
+    .hero p { margin: 0; color: #eef0ff; max-width: 700px; line-height: 1.75; font-size: 14px; }
+    .workspace { display: grid; grid-template-columns: minmax(260px,340px) minmax(0,1fr); gap: 18px; margin-top: 20px; align-items: start; }
+    .stack { display: grid; gap: 18px; } .card { background: white; border: 1px solid #e9edf5; border-radius: 17px; box-shadow: 0 8px 28px #293c6810; padding: 22px; }
+    .section-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; margin-bottom: 18px; }
+    h2 { margin: 0; font-size: 16px; } .subtext, .muted { color: #7b879d; font-size: 13px; line-height: 1.7; }
+    .subtext { margin: 5px 0 0; } label.field { display: block; color: #4f5c73; font-size: 13px; font-weight: 600; margin: 17px 0 7px; }
+    .input { width: 100%; min-width: 0; padding: 11px 12px; border: 1px solid #dfe5f1; border-radius: 10px; outline: none; color: #263450; background: #fbfcff; }
+    .input:focus { border-color: #7185ef; box-shadow: 0 0 0 3px #7185ef22; }
+    .path-input { flex: 1; } .scope { display: grid; gap: 9px; margin-top: 8px; }
+    .scope label { display: flex; gap: 9px; align-items: flex-start; padding: 11px; border: 1px solid #e9edf5; border-radius: 10px; cursor: pointer; }
+    .scope label:has(input:checked) { background: #f5f7ff; border-color: #b9c5f7; }
+    input[type=radio], input[type=checkbox] { accent-color: #536ee9; }
+    .scope strong { font-size: 13px; } .scope small { display: block; color: #8a96a9; line-height: 1.5; margin-top: 3px; }
+    .full { width: 100%; margin-top: 17px; } .status { margin-top: 12px; font-size: 13px; line-height: 1.6; color: #586b90; overflow-wrap: anywhere; }
+    .hint { margin: 16px 0 0; padding: 12px; border-radius: 10px; background: #f6f8fd; color: #75829a; font-size: 12px; line-height: 1.65; }
+    .badge { flex: none; color: #536ee9; background: #eef1ff; border-radius: 100px; padding: 5px 9px; font-size: 12px; font-weight: 600; }
+    .empty { min-height: 230px; display: grid; place-content: center; text-align: center; color: #9aa5b8; line-height: 1.7; }
+    .empty-icon { display: grid; place-items: center; margin: auto auto 13px; width: 54px; height: 54px; border-radius: 18px; background: #f0f3fc; color: #8b9cce; font-size: 24px; }
+    .pair { border-top: 1px solid #eff1f6; padding: 16px 0; } .pair:first-child { border-top: 0; padding-top: 0; }
+    .pair:last-child { padding-bottom: 0; } .pair-label { display: flex; gap: 11px; align-items: flex-start; cursor: pointer; }
+    .pair-label input { margin: 4px 0 0; } .files { min-width: 0; flex: 1; overflow-wrap: anywhere; }
+    .file-name { color: #2d3b59; font-size: 13px; font-weight: 600; line-height: 1.55; }
+    .file-path { color: #8995a9; font-size: 12px; line-height: 1.65; }
+    .file-path b { color: #65738b; font-weight: 600; } .warning { color: #b37924; font-size: 12px; display: block; margin-top: 4px; }
+    details { margin: 9px 0 0 25px; } summary { color: #536ee9; font-size: 12px; font-weight: 600; cursor: pointer; }
+    .preview { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 10px; margin: 12px 0; }
+    .media-box { min-width: 0; overflow: hidden; border: 1px solid #e9edf5; border-radius: 11px; background: #f7f8fc; }
+    .media-box > div:first-child { padding: 8px 10px; color: #6e7b91; font-size: 12px; }
+    .media-box img, .media-box video { display: block; width: 100%; height: 200px; object-fit: contain; background: #1f2531; }
+    .media-error { padding: 9px; color: #8a6e50; font-size: 12px; } pre { margin: 8px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; font-size: 12px; line-height: 1.7; color: #728099; }
+    .results-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding-bottom: 16px; }
+    .results-toolbar .count { margin-left: auto; color: #7c899e; font-size: 12px; }
+    .results-toolbar .btn { padding: 8px 11px; font-size: 12px; }
+    .write-actions { margin-top: 14px; } .write-actions .btn { flex: 1; min-width: 140px; }
+    .modal-backdrop { position: fixed; inset: 0; z-index: 10; display: grid; place-items: center; padding: 20px; background: #202b4670; backdrop-filter: blur(3px); }
+    .modal { width: min(520px,100%); max-height: min(640px,90vh); overflow: auto; border-radius: 18px; padding: 24px; background: white; box-shadow: 0 24px 70px #17234230; }
+    .geo-modal { width: min(980px,100%); max-height: 92vh; }
+    .geo-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 0 12px; }
+    .geo-list { max-height: 360px; overflow: auto; border: 1px solid #edf0f6; border-radius: 10px; margin-top: 14px; }
+    .geo-item { display: flex; gap: 10px; padding: 12px; border-bottom: 1px solid #edf0f6; align-items: flex-start; }
+    .geo-item:last-child { border-bottom: 0; } .geo-item input { margin-top: 4px; }
+    .geo-item-main { min-width: 0; overflow-wrap: anywhere; flex: 1; }
+    .geo-place { font-size: 12px; line-height: 1.65; color: #697993; margin-top: 3px; }
+    .geo-place strong { color: #536ee9; } .geo-item .warning { color: #c14e54; }
+    .modal-head { display: flex; justify-content: space-between; gap: 12px; align-items: center; }
+    .modal-head .btn { padding: 6px 9px; font-size: 18px; line-height: 1; }
+    .folder-path { background: #f5f7fc; border-radius: 9px; padding: 10px 12px; margin: 14px 0 10px; color: #53627d; font-size: 13px; overflow-wrap: anywhere; }
+    .folder-list { min-height: 140px; max-height: 310px; overflow: auto; border: 1px solid #edf0f6; border-radius: 10px; }
+    .folder-entry { width: 100%; border: 0; border-bottom: 1px solid #f0f2f7; padding: 11px 13px; text-align: left; background: white; color: #43516c; }
+    .folder-entry:last-child { border-bottom: 0; } .folder-entry:hover { background: #f5f7ff; color: #536ee9; }
+    .folder-entry span { margin-right: 8px; color: #8798cb; } .modal-actions { justify-content: flex-end; margin-top: 18px; }
+    .auth-screen { min-height: 100vh; display: grid; place-items: center; padding: 24px; background: radial-gradient(circle at 18% 15%,#e7ecff,transparent 35%),#f5f7fc; }
+    .auth-card { width: min(420px,100%); padding: 32px; background: white; border: 1px solid #e8edf7; border-radius: 20px; box-shadow: 0 18px 55px #35476c18; }
+    .auth-card .brand { margin-bottom: 28px; } .auth-card h1 { color: #263450; font-size: 23px; }
+    .auth-card p { color: #8490a5; font-size: 13px; line-height: 1.7; } .auth-card .input { margin-top: 8px; }
+    .error { color: #c14e54; }
+    @media (max-width:760px) { .shell { padding: 18px 15px 36px; } .topbar { margin-bottom: 20px; } .hero { padding: 23px; } h1 { font-size: 22px; } .workspace { grid-template-columns: 1fr; } .card { padding: 18px; } .preview, .geo-grid { grid-template-columns: 1fr; } .media-box img, .media-box video { height: 230px; } .brand small { display: none; } }
+  </style>
+</head>
+<body>
+  <section id="authScreen" class="auth-screen" hidden>
+    <div class="auth-card">
+      <div class="brand"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="3" y="5" width="18" height="15" rx="3"/><circle cx="12" cy="12.5" r="3.4"/><path d="M8 5l1-2h6l1 2"/></svg></span><div><strong>动态照片配对工具</strong><small>LIVE PHOTO PAIRING</small></div></div>
+      <h1 id="authTitle">欢迎回来</h1>
+      <p id="authDescription">输入访问密码，继续管理你的动态照片。</p>
+      <form id="authForm">
+        <label class="field" for="authPassword">访问密码</label>
+        <input class="input" id="authPassword" type="password" autocomplete="current-password" required>
+        <div id="authConfirmWrap" hidden><label class="field" for="authConfirm">再次输入密码</label><input class="input" id="authConfirm" type="password" autocomplete="new-password"></div>
+        <div id="authError" class="status error" role="alert"></div>
+        <button id="authSubmit" class="btn primary full" type="submit">登录</button>
+      </form>
+    </div>
+  </section>
+
+  <div id="appScreen" class="shell" hidden>
+    <header class="topbar">
+      <div class="brand"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="3" y="5" width="18" height="15" rx="3"/><circle cx="12" cy="12.5" r="3.4"/><path d="M8 5l1-2h6l1 2"/></svg></span><div><strong>动态照片配对工具</strong><small>LIVE PHOTO PAIRING</small></div></div>
+      <div class="top-actions"><button id="geoOpen" class="btn secondary">逆地理编码</button><button id="immichSettings" class="btn secondary">连接 Immich</button><button id="settings" class="btn secondary">密码设置</button><button id="logout" class="btn quiet">退出</button></div>
+    </header>
+    <div class="hero"><div class="eyebrow">LIVE PHOTO · IMMICH</div><h1>让动态照片重新配对</h1><p>选择 NAS 文件夹，预览并确认同名照片和视频。工具会为选中的文件创建配对信息，供官方 Immich 读取。</p></div>
+    <main class="workspace">
+      <div class="stack">
+        <section class="card">
+          <div class="section-head"><div><h2>选择扫描范围</h2><p class="subtext">扫描会包含所选目录下的子目录</p></div></div>
+          <label class="field" for="directory">图库目录</label>
+          <div class="row"><input class="input path-input" id="directory" type="text" value="." placeholder="图库根目录"><button class="btn secondary" id="chooseFolder">选择文件夹</button></div>
+          <label class="field">匹配范围</label>
+          <div class="scope">
+            <label><input type="radio" name="scope" value="same" checked><span><strong>仅同一文件夹</strong><small>照片和视频须在同一目录中</small></span></label>
+            <label><input type="radio" name="scope" value="cross" id="crossDirectory"><span><strong>允许跨文件夹</strong><small>也包含同目录；多组同名文件需手动核对</small></span></label>
+          </div>
+          <button class="btn primary full" id="scan">扫描文件</button>
+          <div id="status" class="status" role="status"></div>
+          <p class="hint">只能选择容器已挂载的图库。跨目录配对时，照片和视频还需属于 Immich 的同一个外部图库。</p>
+        </section>
+        <section class="card">
+          <div class="section-head"><div><h2>生成配对信息</h2><p class="subtext">核对画面并选中要处理的照片</p></div></div>
+          <label class="field">写入方式</label>
+          <div class="scope">
+            <label><input type="radio" name="writeMode" value="embedded" checked><span><strong>写入媒体文件</strong><small>保留修改时间；目前支持 JPEG 与 MP4</small></span></label>
+            <label><input type="radio" name="writeMode" value="sidecar"><span><strong>单独生成 XMP</strong><small>不改写媒体，移动时需保留 XMP 文件</small></span></label>
+          </div>
+          <label class="field" for="cid">指定 CID <span class="muted">（可选，仅单组）</span></label>
+          <input class="input" id="cid" type="text" placeholder="留空则自动生成 UUID">
+          <label class="muted" style="display:block;margin-top:13px"><input type="checkbox" id="autoLink" disabled> 写入后自动关联到 Immich</label>
+          <div class="row write-actions"><button class="btn primary" id="write">写入配对标识</button><button class="btn secondary" id="stop" disabled>停止后续处理</button></div>
+          <p class="hint">内嵌方式会修改媒体内容，但会保留原来的修改时间。已有 XMP、配对标识或不支持的结构会跳过。连接 Immich 后可直接关联，不触发逆地理编码。</p>
+          <pre id="results" role="status"></pre>
+        </section>
+      </div>
+      <section class="card">
+        <div class="section-head"><div><h2>配对结果</h2><p class="subtext">展开每组可预览照片和视频</p></div><span class="badge" id="pairCount">等待扫描</span></div>
+        <div class="results-toolbar"><button class="btn secondary" id="selectAll">选择可处理项</button><button class="btn quiet" id="clear">取消选择</button><button class="btn secondary" id="linkSelected" disabled>关联所选到 Immich</button><span id="count" class="count">已选择 0 组</span></div>
+        <div id="pairs"><div class="empty"><div class="empty-icon">▧</div><div>选择文件夹并开始扫描<br>匹配的照片和视频会显示在这里</div></div></div>
+      </section>
+    </main>
+  </div>
+
+  <div id="folderDialog" class="modal-backdrop" hidden>
+    <section class="modal" role="dialog" aria-modal="true" aria-labelledby="folderTitle">
+      <div class="modal-head"><h2 id="folderTitle">选择文件夹</h2><button class="btn quiet" data-close="folderDialog" aria-label="关闭">×</button></div>
+      <p class="subtext">浏览 NAS 中已挂载的图库目录。</p>
+      <div id="folderPath" class="folder-path"></div>
+      <div class="row" style="margin-bottom:10px"><button class="btn secondary" id="folderUp">返回上一级</button><span id="folderStatus" class="muted" role="status"></span></div>
+      <div id="folderList" class="folder-list"></div>
+      <div class="actions modal-actions"><button class="btn secondary" data-close="folderDialog">取消</button><button class="btn primary" id="confirmFolder">选择当前文件夹</button></div>
+    </section>
+  </div>
+  <div id="settingsDialog" class="modal-backdrop" hidden>
+    <section class="modal" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
+      <div class="modal-head"><h2 id="settingsTitle">修改访问密码</h2><button class="btn quiet" data-close="settingsDialog" aria-label="关闭">×</button></div>
+      <p class="subtext">修改后其他已登录的会话将退出。</p>
+      <form id="settingsForm">
+        <label class="field" for="oldPassword">当前密码</label><input class="input" id="oldPassword" type="password" autocomplete="current-password" required>
+        <label class="field" for="newPassword">新密码</label><input class="input" id="newPassword" type="password" autocomplete="new-password" required>
+        <label class="field" for="confirmPassword">再次输入新密码</label><input class="input" id="confirmPassword" type="password" autocomplete="new-password" required>
+        <div id="settingsError" class="status error" role="alert"></div>
+        <div class="actions modal-actions"><button class="btn secondary" type="button" data-close="settingsDialog">取消</button><button class="btn primary" type="submit">保存密码</button></div>
+      </form>
+    </section>
+  </div>
+  <div id="immichDialog" class="modal-backdrop" hidden>
+    <section class="modal" role="dialog" aria-modal="true" aria-labelledby="immichTitle">
+      <div class="modal-head"><h2 id="immichTitle">连接 Immich</h2><button class="btn quiet" data-close="immichDialog" aria-label="关闭">×</button></div>
+      <p class="subtext">连接后可直接关联选中的照片和视频，不会启动全库扫描。</p>
+      <form id="immichForm">
+        <label class="field" for="immichAddress">Immich 地址</label><input class="input" id="immichAddress" type="url" placeholder="例如 http://192.168.1.10:2283" required>
+        <label class="field" for="immichEmail">邮箱</label><input class="input" id="immichEmail" type="email" autocomplete="username" required>
+        <label class="field" for="immichPassword">Immich 密码</label><input class="input" id="immichPassword" type="password" autocomplete="current-password" required>
+        <label class="field" for="immichRoot">Immich 中的图库根目录</label><input class="input" id="immichRoot" type="text" placeholder="例如 /photos" required>
+        <p class="hint">填写 Immich 容器中与本工具图库根目录对应的路径。密码只用于本次登录，不写入配置文件；连接会在服务重启后失效。</p>
+        <div id="immichStatus" class="status" role="status"></div>
+        <div class="actions modal-actions"><button class="btn secondary" type="button" id="immichDisconnect">断开连接</button><button class="btn primary" type="submit">连接</button></div>
+      </form>
+    </section>
+  </div>
+  <div id="geoDialog" class="modal-backdrop" hidden>
+    <section class="modal geo-modal" role="dialog" aria-modal="true" aria-labelledby="geoTitle">
+      <div class="modal-head"><div><h2 id="geoTitle">Petal Maps 逆地理编码</h2><p class="subtext">为选中的照片或视频预览地点，再写回 Immich。</p></div><button class="btn quiet" data-close="geoDialog" aria-label="关闭">×</button></div>
+      <p class="hint">先连接 Immich。与 Immich 放在同一个 Compose 项目时可自动使用数据库配置；只处理当前账户。每个不同坐标会调用 Petal Maps 并消耗相应额度。</p>
+      <details id="geoDbDetails"><summary>数据库连接设置</summary>
+        <div class="geo-grid">
+          <div><label class="field" for="geoHost">数据库主机</label><input class="input" id="geoHost" placeholder="database"></div>
+          <div><label class="field" for="geoPort">端口</label><input class="input" id="geoPort" type="number" value="5432" min="1" max="65535"></div>
+          <div><label class="field" for="geoUser">用户名</label><input class="input" id="geoUser" placeholder="postgres"></div>
+          <div><label class="field" for="geoDbName">数据库名</label><input class="input" id="geoDbName" placeholder="immich"></div>
+        </div>
+        <label class="field" for="geoDbPassword">数据库密码</label><input class="input" id="geoDbPassword" type="password" autocomplete="off" placeholder="已通过 Compose 配置时可留空">
+      </details>
+      <div class="row" style="margin-top:14px"><button class="btn secondary" id="geoConnect">连接数据库</button><span class="muted" id="geoDbStatus">尚未连接</span></div>
+      <div class="geo-grid">
+        <div><label class="field" for="geoKey">Petal Maps API Key</label><input class="input" id="geoKey" type="password" autocomplete="off" placeholder="填写可调用逆地理编码的 Key"></div>
+        <div><label class="field" for="geoScope">处理范围</label><select class="input" id="geoScope"><option value="all">当前账户的全部媒体</option><option value="directory">主界面选择的文件夹及子目录</option></select></div>
+      </div>
+      <div class="row" style="margin-top:14px"><button class="btn primary" id="geoLoad">读取带坐标的媒体</button><button class="btn secondary" id="geoSelectAll">全选本页</button><button class="btn secondary" id="geoPrevious">上一页</button><button class="btn secondary" id="geoNext">下一页</button><span class="muted" id="geoPage"></span></div>
+      <div id="geoList" class="geo-list"><div class="empty">读取媒体后在此选择要处理的项目</div></div>
+      <div class="row" style="margin-top:14px"><button class="btn secondary" id="geoPreview">预览新地点</button><button class="btn quiet" id="geoStop" disabled>停止预览</button><button class="btn primary" id="geoApply">写回已预览的地点</button></div>
+      <div id="geoStatus" class="status" role="status"></div>
+      <p class="hint">只更新数据库中的国家、省和城市，不改照片、视频或文件修改时间，也不启动全图库作业。之后若重新提取元数据，服务器可能再次覆盖这些地点。</p>
+    </section>
+  </div>
+<script>
+  let pairs = [], stopRequested = false, setupRequired = false, folderCurrent = '.', folderParent = null;
+  let geoItems = [], geoOffset = 0, geoMore = false, geoStopRequested = false;
+  const $ = id => document.getElementById(id);
+  async function api(path, data) {
+    const response = await fetch(path, {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(data)});
+    const result = await response.json();
+    if (!response.ok) throw Error(result.error || '请求失败');
+    return result;
+  }
+  function showAuth(setup) {
+    setupRequired = setup;
+    $('authTitle').textContent = setup ? '设置访问密码' : '欢迎回来';
+    $('authDescription').textContent = setup ? '首次使用请设置密码，之后用它登录工具。' : '输入访问密码，继续管理你的动态照片。';
+    $('authSubmit').textContent = setup ? '设置密码并进入' : '登录';
+    $('authPassword').autocomplete = setup ? 'new-password' : 'current-password';
+    $('authConfirmWrap').hidden = !setup;
+    $('authConfirm').required = setup;
+    $('authForm').reset(); $('authError').textContent = '';
+    $('authScreen').hidden = false; $('appScreen').hidden = true;
+  }
+  function showApp() { $('authScreen').hidden = true; $('appScreen').hidden = false; updateImmichStatus(); }
+  $('authForm').onsubmit = async event => {
+    event.preventDefault(); $('authError').textContent = '';
+    if (setupRequired && $('authPassword').value !== $('authConfirm').value) { $('authError').textContent = '两次输入的密码不一致。'; return; }
+    $('authSubmit').disabled = true;
+    try { await api(setupRequired ? '/api/setup' : '/api/login', {password:$('authPassword').value}); $('authForm').reset(); showApp(); }
+    catch (error) { $('authError').textContent = error.message; }
+    finally { $('authSubmit').disabled = false; }
+  };
+  $('settings').onclick = () => { $('settingsForm').reset(); $('settingsError').textContent = ''; $('settingsDialog').hidden = false; };
+  $('settingsForm').onsubmit = async event => {
+    event.preventDefault(); $('settingsError').textContent = '';
+    if ($('newPassword').value !== $('confirmPassword').value) { $('settingsError').textContent = '两次输入的新密码不一致。'; return; }
+    try { await api('/api/password', {currentPassword:$('oldPassword').value, newPassword:$('newPassword').value}); $('settingsForm').reset(); $('settingsDialog').hidden = true; }
+    catch (error) { $('settingsError').textContent = error.message; }
+  };
+  async function updateImmichStatus() {
+    try {
+      const info = await api('/api/immich/status', {});
+      $('immichSettings').textContent = info.connected ? 'Immich 已连接' : '连接 Immich';
+      $('linkSelected').disabled = !info.connected; $('autoLink').disabled = !info.connected;
+      if (!info.connected) $('autoLink').checked = false;
+      $('immichStatus').textContent = info.connected ? '已连接，图库根目录：' + info.root : '尚未连接';
+      return info.connected;
+    } catch (error) { $('immichStatus').textContent = error.message; return false; }
+  }
+  $('immichSettings').onclick = () => {
+    $('immichAddress').value = localStorage.getItem('immichAddress') || '';
+    $('immichEmail').value = localStorage.getItem('immichEmail') || '';
+    $('immichRoot').value = localStorage.getItem('immichRoot') || '';
+    $('immichPassword').value = ''; $('immichDialog').hidden = false; updateImmichStatus();
+  };
+  $('immichForm').onsubmit = async event => {
+    event.preventDefault(); $('immichStatus').textContent = '正在连接…';
+    try {
+      const details = {address:$('immichAddress').value, email:$('immichEmail').value, password:$('immichPassword').value, root:$('immichRoot').value};
+      await api('/api/immich/connect', details);
+      localStorage.setItem('immichAddress', details.address); localStorage.setItem('immichEmail', details.email); localStorage.setItem('immichRoot', details.root);
+      $('immichPassword').value = ''; await updateImmichStatus(); $('autoLink').checked = true; $('immichDialog').hidden = true;
+    } catch (error) { $('immichStatus').textContent = error.message; }
+  };
+  $('immichDisconnect').onclick = async () => { await api('/api/immich/disconnect', {}); await updateImmichStatus(); };
+  $('logout').onclick = async () => { try { await api('/api/logout', {}); } finally { pairs = []; geoItems = []; $('geoKey').value = ''; showPairs(); showAuth(false); } };
+  document.querySelectorAll('[data-close]').forEach(button => button.onclick = () => { $(button.dataset.close).hidden = true; });
+  document.querySelectorAll('.modal-backdrop').forEach(dialog => dialog.addEventListener('click', event => { if (event.target === dialog) dialog.hidden = true; }));
+  function addText(parent, tag, value, cls) {
+    const element = document.createElement(tag); element.textContent = value;
+    if (cls) element.className = cls; parent.append(element); return element;
+  }
+  async function loadFolders(path) {
+    $('folderStatus').textContent = '正在读取…'; $('folderList').replaceChildren(); $('confirmFolder').disabled = true;
+    try {
+      const data = await api('/api/directories', {directory:path});
+      folderCurrent = data.current; folderParent = data.parent;
+      $('folderPath').textContent = '图库 / ' + (folderCurrent === '.' ? '' : folderCurrent);
+      $('folderUp').disabled = folderParent === null;
+      if (!data.directories.length) addText($('folderList'), 'p', '当前目录没有子文件夹', 'muted').style.padding = '0 14px';
+      data.directories.forEach(folder => {
+        const button = document.createElement('button'); button.className = 'folder-entry'; button.type = 'button';
+        addText(button, 'span', '▰'); button.append(document.createTextNode(folder.name + '  ›'));
+        button.onclick = () => loadFolders(folder.path); $('folderList').append(button);
+      });
+      $('folderStatus').textContent = data.directories.length + ' 个文件夹'; $('confirmFolder').disabled = false;
+    } catch (error) { $('folderStatus').textContent = error.message; }
+  }
+  $('chooseFolder').onclick = () => { $('folderDialog').hidden = false; loadFolders($('directory').value.trim() || '.'); };
+  $('folderUp').onclick = () => { if (folderParent !== null) loadFolders(folderParent); };
+  $('confirmFolder').onclick = () => { $('directory').value = folderCurrent; $('folderDialog').hidden = true; };
+  function selection() { return [...document.querySelectorAll('.choice:checked')].map(input => pairs[Number(input.value)]); }
+  function updateCount() { $('count').textContent = '已选择 ' + selection().length + ' 组'; }
+  function showPairs() {
+    const container = $('pairs'); container.replaceChildren(); $('pairCount').textContent = pairs.length + ' 组';
+    if (!pairs.length) { const empty = addText(container, 'div', '', 'empty'); addText(empty, 'div', '▧', 'empty-icon'); addText(empty, 'div', '没有找到符合条件的照片和视频'); return; }
+    pairs.forEach((pair, i) => {
+      const row = document.createElement('div'); row.className = 'pair';
+      const label = document.createElement('label'); label.className = 'pair-label';
+      const input = document.createElement('input'); input.type = 'checkbox'; input.className = 'choice'; input.value = i;
+      input.addEventListener('change', () => {
+        if (input.checked) document.querySelectorAll('.choice:checked').forEach(other => {
+          const selected = pairs[Number(other.value)];
+          if (other !== input && (selected.image === pair.image || selected.video === pair.video)) other.checked = false;
+        });
+        updateCount();
+      });
+      label.append(input);
+      const files = document.createElement('div'); files.className = 'files';
+      addText(files, 'div', pair.image.split('/').pop(), 'file-name');
+      const imagePath = addText(files, 'div', '', 'file-path'); addText(imagePath, 'b', '照片  '); imagePath.append(document.createTextNode(pair.image));
+      const videoPath = addText(files, 'div', '', 'file-path'); addText(videoPath, 'b', '视频  '); videoPath.append(document.createTextNode(pair.video));
+      if (pair.hasSidecar) addText(files, 'span', '已有 XMP，已跳过', 'warning');
+      if (pair.hasIdentifier) addText(files, 'span', '已有配对标识，可直接关联到 Immich', 'warning');
+      if (pair.ambiguous) addText(files, 'span', '同名候选不止一组，请逐一核对', 'warning');
+      label.append(files); row.append(label);
+      const details = document.createElement('details'); addText(details, 'summary', '预览照片和视频 · 查看元数据');
+      const preview = document.createElement('div'); preview.className = 'preview'; details.append(preview);
+      const metadata = addText(details, 'pre', '');
+      details.addEventListener('toggle', async () => {
+        if (!details.open || details.dataset.loaded) return; details.dataset.loaded = '1';
+        const photoBox = addText(preview, 'div', '', 'media-box'); addText(photoBox, 'div', '照片');
+        const img = document.createElement('img'); img.alt = '照片预览'; img.src = '/media?path=' + encodeURIComponent(pair.image);
+        img.onerror = () => {
+          if (!img.dataset.fallback) { img.dataset.fallback = '1'; img.src = '/thumbnail?path=' + encodeURIComponent(pair.image); return; }
+          img.hidden = true; addText(photoBox, 'div', '当前浏览器无法预览此图片格式。', 'media-error');
+        }; photoBox.append(img);
+        const videoBox = addText(preview, 'div', '', 'media-box'); addText(videoBox, 'div', '视频');
+        const video = document.createElement('video'); video.controls = true; video.preload = 'metadata'; video.src = '/media?path=' + encodeURIComponent(pair.video);
+        video.onerror = () => addText(videoBox, 'div', '当前浏览器无法播放此视频格式。', 'media-error'); videoBox.append(video);
+        metadata.textContent = '正在读取元数据…';
+        try {
+          const info = await api('/api/inspect', pair);
+          metadata.textContent = '厂商：' + (info.make || '未读到') + '　型号：' + (info.model || '未读到') +
+            '\n拍摄时间：' + (info.date || '未读到') + '　视频时长：' + (info.duration || '未读到') + ' 秒' +
+            '\n鸿蒙 covertime：' + (info.coverTime || '未读到') + '　videoId：' + (info.videoId || '未读到') +
+            '\n原文件已有配对标识：' + (info.existingIds.join(', ') || '未读到') + '\n已有 XMP：' + (info.sidecars.join(', ') || '无');
+          if (info.existingIds.length) { pair.hasIdentifier = true; addText(files, 'span', '已有配对标识，可直接关联到 Immich', 'warning'); }
+        } catch (error) { metadata.textContent = error.message; }
+      });
+      row.append(details); container.append(row);
+    });
+  }
+  $('scan').onclick = async () => {
+    $('scan').disabled = true; $('status').textContent = '正在扫描…'; $('results').textContent = '';
+    try {
+      const crossDirectory = $('crossDirectory').checked;
+      const data = await api('/api/scan', {directory:$('directory').value.trim() || '.', crossDirectory});
+      pairs = data.pairs; showPairs(); updateCount();
+      $('status').textContent = '找到 ' + pairs.length + ' 组，' + (crossDirectory ? data.ambiguous + ' 个文件名存在多个候选' : '跳过 ' + data.ambiguous + ' 组存在多个候选的文件') + '。' + (data.truncated ? '结果已达到上限，请选择更小的目录。' : '');
+    } catch (error) { $('status').textContent = error.message; }
+    finally { $('scan').disabled = false; }
+  };
+  $('selectAll').onclick = () => { document.querySelectorAll('.choice').forEach(input => { const pair = pairs[Number(input.value)]; input.checked = !pair.ambiguous && !pair.hasSidecar && !pair.hasIdentifier; }); updateCount(); };
+  $('clear').onclick = () => { document.querySelectorAll('.choice').forEach(input => input.checked = false); updateCount(); };
+  $('stop').onclick = () => { stopRequested = true; $('stop').disabled = true; };
+  $('linkSelected').onclick = async () => {
+    const selected = selection(); if (!selected.length) { $('results').textContent = '请先选择文件。'; return; }
+    if (!confirm('将所选 ' + selected.length + ' 组照片和视频关联到 Immich，请确认配对正确。')) return;
+    const messages = [];
+    for (const pair of selected) {
+      try { const data = await api('/api/immich/link', pair); messages.push(pair.image + ': ' + data.status); }
+      catch (error) { messages.push(pair.image + ': ' + error.message); }
+      $('results').textContent = messages.join('\n');
+    }
+  };
+  $('write').onclick = async () => {
+    const selected = selection(); if (!selected.length) { $('results').textContent = '请先选择文件。'; return; }
+    const customCid = $('cid').value.trim();
+    if (customCid && selected.length !== 1) { $('results').textContent = '手动指定 CID 时只能选择一组。'; return; }
+    const mode = document.querySelector('input[name=writeMode]:checked').value;
+    if (!confirm('将为 ' + selected.length + ' 组文件' + (mode === 'embedded' ? '写入文件内' : '创建 XMP 侧车') + '。请确认每组照片和视频属于同一张动态照片。')) return;
+    $('write').disabled = true; $('stop').disabled = false; stopRequested = false;
+    const messages = [];
+    try {
+      for (const [index, pair] of selected.entries()) {
+        if (stopRequested) { messages.push('已停止后续处理。'); break; }
+        $('results').textContent = '正在处理 ' + (index + 1) + '/' + selected.length + '…\n' + messages.join('\n');
+        const data = await api('/api/write', {pairs:[pair], cid:customCid, mode, autoLink:$('autoLink').checked});
+        const result = data.results[0];
+        messages.push(result.image + ': ' + (result.error ? '跳过：' + result.error : '已写入 ' + result.cid + (result.linked ? '，' + result.linked : result.linkError ? '；关联失败：' + result.linkError : '')));
+        if (result.cid) {
+          pairs.forEach(item => { if (item.image === pair.image || item.video === pair.video) { if (mode === 'embedded') item.hasIdentifier = true; else item.hasSidecar = true; } });
+        }
+      }
+    } catch (error) { messages.push('处理已中断：' + error.message); }
+    finally { $('results').textContent = messages.join('\n'); $('write').disabled = false; $('stop').disabled = true; showPairs(); updateCount(); }
+  };
+  $('geoOpen').onclick = async () => {
+    $('geoDialog').hidden = false; $('geoStatus').textContent = '';
+    try {
+      const data = await api('/api/geo/status', {}), defaults = data.defaults;
+      let host = defaults.host;
+      if (!host) { try { host = new URL(localStorage.getItem('immichAddress')).hostname; } catch (_) {} }
+      $('geoHost').value = host || ''; $('geoPort').value = defaults.port; $('geoUser').value = defaults.user; $('geoDbName').value = defaults.database;
+      $('geoDbPassword').value = ''; $('geoDbDetails').open = !defaults.hasPassword;
+      $('geoDbStatus').textContent = data.connected ? '数据库已连接' : (defaults.hasPassword ? '已读取 Compose 配置，请连接数据库' : '请填写数据库连接信息');
+    } catch (error) { $('geoStatus').textContent = error.message; }
+  };
+  $('geoConnect').onclick = async () => {
+    $('geoDbStatus').textContent = '正在连接…';
+    try {
+      await api('/api/geo/connect', {host:$('geoHost').value, port:$('geoPort').value, user:$('geoUser').value, database:$('geoDbName').value, password:$('geoDbPassword').value});
+      $('geoDbPassword').value = ''; $('geoDbStatus').textContent = '数据库已连接'; $('geoDbDetails').open = false;
+    } catch (error) { $('geoDbStatus').textContent = error.message; }
+  };
+  const geoAddress = item => [item.country, item.state, item.city].filter(Boolean).join(' / ') || '未设置';
+  function showGeoItems() {
+    const list = $('geoList'); list.replaceChildren();
+    if (!geoItems.length) { addText(list, 'div', '本页没有带坐标的媒体', 'empty'); return; }
+    geoItems.forEach(item => {
+      const row = document.createElement('label'); row.className = 'geo-item';
+      const box = document.createElement('input'); box.type = 'checkbox'; box.checked = !!item.selected; box.onchange = () => { item.selected = box.checked; }; row.append(box);
+      const body = addText(row, 'div', '', 'geo-item-main'); addText(body, 'div', item.originalFileName, 'file-name');
+      addText(body, 'div', item.originalPath, 'file-path'); addText(body, 'div', '当前：' + geoAddress(item) + '　·　坐标：' + item.latitude + ', ' + item.longitude, 'geo-place');
+      if (item.place) { const line = addText(body, 'div', '', 'geo-place'); addText(line, 'strong', '预览：' + geoAddress(item.place)); if (item.place.address) line.append(document.createTextNode('　' + item.place.address)); }
+      if (item.error) addText(body, 'div', item.error, 'warning');
+      list.append(row);
+    });
+  }
+  async function loadGeoAssets() {
+    $('geoStatus').textContent = '正在读取…';
+    try {
+      const data = await api('/api/geo/assets', {scope:$('geoScope').value, directory:$('directory').value.trim() || '.', offset:geoOffset});
+      geoItems = data.items; geoMore = data.hasMore; showGeoItems();
+      $('geoPage').textContent = '第 ' + (Math.floor(geoOffset / 100) + 1) + ' 页 · ' + geoItems.length + ' 项';
+      $('geoPrevious').disabled = geoOffset === 0; $('geoNext').disabled = !geoMore; $('geoStatus').textContent = '';
+    } catch (error) { $('geoStatus').textContent = error.message; }
+  }
+  $('geoLoad').onclick = () => { geoOffset = 0; loadGeoAssets(); };
+  $('geoPrevious').onclick = () => { geoOffset = Math.max(0, geoOffset - 100); loadGeoAssets(); };
+  $('geoNext').onclick = () => { if (geoMore) { geoOffset += 100; loadGeoAssets(); } };
+  $('geoSelectAll').onclick = () => { const select = geoItems.some(item => !item.selected); geoItems.forEach(item => { item.selected = select; }); showGeoItems(); };
+  $('geoStop').onclick = () => { geoStopRequested = true; $('geoStop').disabled = true; };
+  $('geoPreview').onclick = async () => {
+    const selected = geoItems.filter(item => item.selected), key = $('geoKey').value;
+    if (!selected.length || !key.trim()) { $('geoStatus').textContent = '请填写 API Key 并选择媒体。'; return; }
+    $('geoPreview').disabled = true; $('geoApply').disabled = true; $('geoStop').disabled = false; geoStopRequested = false;
+    for (const [index, item] of selected.entries()) {
+      if (geoStopRequested) break;
+      $('geoStatus').textContent = '正在预览 ' + (index + 1) + ' / ' + selected.length + '…';
+      try { const result = await api('/api/geo/preview', {id:item.id, key}); item.place = result.place; item.error = ''; }
+      catch (error) { item.place = null; item.error = error.message; }
+      showGeoItems();
+    }
+    $('geoStatus').textContent = geoStopRequested ? '已停止后续预览。' : '预览完成，请核对地点后再写回。';
+    $('geoPreview').disabled = false; $('geoApply').disabled = false; $('geoStop').disabled = true;
+  };
+  $('geoApply').onclick = async () => {
+    const selected = geoItems.filter(item => item.selected && item.place);
+    if (!selected.length) { $('geoStatus').textContent = '请先选择并预览媒体。'; return; }
+    if (!confirm('将把 ' + selected.length + ' 项的预览地点写入 Immich 数据库，确认继续？')) return;
+    $('geoApply').disabled = true; $('geoStatus').textContent = '正在写入…';
+    try {
+      const data = await api('/api/geo/apply', {ids:selected.map(item => item.id)});
+      for (const result of data.results) { const item = geoItems.find(entry => entry.id === result.id); if (result.error) item.error = result.error; else { Object.assign(item, result.place); item.place = null; item.error = ''; item.selected = false; } }
+      showGeoItems(); $('geoStatus').textContent = '写入完成：' + data.results.filter(result => !result.error).length + ' 项成功，' + data.results.filter(result => result.error).length + ' 项未写入。';
+    } catch (error) { $('geoStatus').textContent = error.message; }
+    finally { $('geoApply').disabled = false; }
+  };
+  fetch('/api/session').then(response => response.json()).then(session => session.authenticated ? showApp() : showAuth(session.setupRequired))
+    .catch(() => { showAuth(false); $('authError').textContent = '无法连接服务，请检查网络。'; });
+</script>
+</body>
+</html>

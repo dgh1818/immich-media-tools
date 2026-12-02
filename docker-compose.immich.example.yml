@@ -1,0 +1,23 @@
+# 将此文件与 Immich 的 docker-compose.yml 放在一起，并按 README 配置路径。
+services:
+  immich-media-tools:
+    image: ghcr.io/dgh1818/immich-media-tools:latest
+    restart: unless-stopped
+    user: "${CID_TOOL_PUID:-1000}:${CID_TOOL_PGID:-1000}"
+    environment:
+      CID_STATE_DIR: /state
+      CID_DB_HOST: database
+      CID_DB_PORT: "5432"
+      CID_DB_USER: ${DB_USERNAME:-postgres}
+      CID_DB_NAME: ${DB_DATABASE_NAME:-immich}
+      CID_DB_PASSWORD: ${DB_PASSWORD:?请在 Immich .env 中设置 DB_PASSWORD}
+    ports:
+      - "${CID_TOOL_BIND_ADDRESS:-127.0.0.1}:${CID_TOOL_PORT:-8765}:8765"
+    volumes:
+      - "${CID_TOOL_MEDIA_PATH:?请在 Immich .env 中设置 CID_TOOL_MEDIA_PATH}:/media"
+      - "${CID_TOOL_STATE_PATH:-./immich-media-tools-state}:/state"
+    networks:
+      - "${CID_TOOL_DB_NETWORK:-default}"
+    read_only: true
+    tmpfs:
+      - /tmp

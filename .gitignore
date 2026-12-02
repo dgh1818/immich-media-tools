@@ -1,0 +1,6 @@
+.env
+__pycache__/
+state/
+validation/
+compose.local.yaml
+*.pyc

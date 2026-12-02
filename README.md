@@ -1,0 +1,63 @@
+# Immich 媒体工具
+
+这是一个独立的 Docker Web 工具，提供动态照片配对和 Petal Maps 逆地理编码覆盖，不需要修改 Immich 服务端代码。首次打开网页时自行设置工具访问密码。
+
+## 动态照片配对
+
+选择文件夹后，可按同目录或跨目录查找主文件名相同的照片和视频，并在网页里预览和选择。每对文件使用一个相同的 UUID，供官方 Immich 的 `ContentIdentifier` 匹配逻辑读取。
+
+- **写入媒体文件**：把标识嵌入 JPEG 照片和 MP4 视频，保留原修改时间。照片需要生成临时副本；支持的 MP4 在文件末尾追加少量元数据，不重新编码视频。已有 XMP、MPF 的 JPEG 或不支持的 MP4 布局会跳过。必须有权限保留两份文件的原修改时间。
+- **单独生成 XMP**：创建与每个媒体文件对应的 `.xmp` 侧车，不改媒体本身；移动或备份时需一同保留。
+- 已有标识或侧车的文件不会被覆盖。同名不等于同一张动态照片，写入前请预览确认；跨目录有多个同名候选时需要逐一选择。
+
+写入后，连接 Immich 并选择自动关联，即可只关联选中的照片和视频，不需要运行全图库元数据作业。媒体修改时间不变时，外部图库定时扫描通常不会自动发现新增的标识；直接关联也不会立即把 CID 写入 Immich 的元数据表。以后重新导入时，官方 Immich 可以读取内嵌或侧车中的标识重新配对。
+
+该行为已使用官方 Immich v3.4.2 和真实华为照片、视频的副本验证：照片或视频先导入都能配对；直接关联接口无需触发元数据提取。此测试不能证明苹果照片或鸿蒙图库也会识别这些 XMP。
+
+## Petal Maps 逆地理编码覆盖
+
+网页的“逆地理编码”工具从当前登录账户中列出带坐标的媒体，可选择全库或主界面指定的外部图库文件夹。填写具备逆地理编码权限的 Petal Maps API Key，选择媒体并**预览**新地点；确认后，工具定向更新 Immich 数据库里的国家、省和城市。相同坐标的结果在当前会话复用，以减少 API 请求。
+
+官方 Immich API 不支持直接改写上述三个字段，因此此功能需要连接 Immich PostgreSQL。**推荐将工具加入同一个 Compose 项目**，通过内部网络连接数据库并复用现有 `.env` 中的 `DB_USERNAME`、`DB_DATABASE_NAME` 和 `DB_PASSWORD`。数据库不需要向局域网开放端口，也不需要在网页重复填写密码；Petal Maps Key 在网页填写，不写入配置文件。
+
+工具只处理当前 Immich 登录账户下选中的资产，不启动全图库元数据分析，不修改媒体文件。数据库更新会触发 Immich 自身的更新时间及同步标识；如服务器以后重新提取该资产元数据，地址可能再次被服务器的逆地理编码结果覆盖。
+
+### Compose 示例
+
+假设 Immich 项目位于 `/opt/immich`，把 [docker-compose.immich.example.yml](docker-compose.immich.example.yml) 下载到该目录。在 Immich 现有 `.env` 中增加：
+
+```dotenv
+CID_TOOL_MEDIA_PATH=/path/to/your/photos
+CID_TOOL_PUID=1000
+CID_TOOL_PGID=1000
+# 仅允许本机访问；需要局域网访问时改成 NAS 的局域网 IP
+CID_TOOL_BIND_ADDRESS=127.0.0.1
+CID_TOOL_PORT=8765
+# 如果 database 使用自定义 Compose 网络，填数据库服务所用的网络名：
+# CID_TOOL_DB_NETWORK=mynet
+```
+
+`CID_TOOL_MEDIA_PATH` 是 NAS 上要供工具浏览的照片目录；工具容器中的 `/media` 与 Immich 容器中的图库根目录必须指向相同文件，连接 Immich 时填写后者。`CID_TOOL_PUID` / `CID_TOOL_PGID` 应使用有权限访问该目录和状态目录的用户。既有 Immich `.env` 中的数据库变量继续由 Immich 本身使用，不要复制密码到 README 或网页。
+
+首次启动前创建示例默认的 `immich-media-tools-state` 目录，并确保上述运行用户可以读写它；也可以用 `CID_TOOL_STATE_PATH` 指定已有的可写状态目录。
+
+在 Immich 项目目录运行：
+
+```sh
+docker compose -f docker-compose.yml -f docker-compose.immich.example.yml up -d --no-deps immich-media-tools
+```
+
+标准 Immich Compose 的数据库服务名是 `database`，内部端口为 `5432`。如果你的项目更改了服务名，请修改示例中的 `CID_DB_HOST`；如果数据库在自定义网络，设置 `CID_TOOL_DB_NETWORK` 为原 Compose 文件中声明的网络名。以后用 Compose 管理该组合时也要带上两个 `-f` 文件。更新时先运行 `docker compose -f docker-compose.yml -f docker-compose.immich.example.yml pull immich-media-tools`，再执行上面的命令，不需要重建 Immich 服务。
+
+容器有权更新所连接数据库；应妥善保管工具访问密码，只在可信网络使用，跨不可信网络访问时通过 HTTPS 反向代理。工具不会保存网页输入的 Immich 密码、数据库密码或 Petal Maps Key；Compose 提供的数据库密码仍由 Docker 作为容器环境变量管理。`state/` 保存工具密码的哈希，更新或重建容器时需保留。
+
+## 单独运行
+
+只使用动态照片工具时，也可以在本目录复制并编辑 `.env.example`，然后执行：
+
+```sh
+cp .env.example .env
+docker compose up -d --build
+```
+
+单独运行时，若也要使用逆地理编码覆盖，需要保证容器能访问 Immich PostgreSQL，并在网页填写对应连接信息。默认数据库端口为 `5432`；Immich 网址无法推断数据库密码或 Docker 内部地址。
