@@ -8,6 +8,7 @@ import sys
 import tempfile
 import unittest
 import uuid
+from contextlib import contextmanager
 from pathlib import Path
 from unittest.mock import patch
 
@@ -135,6 +136,30 @@ class EmbeddedTest(unittest.TestCase):
         self.assertEqual(image[:8] + image[8 + added:], self.photo_bytes)
         self.assertTrue(self.video.read_bytes().startswith(self.video_bytes))
         self.assertEqual([item.stat().st_mtime_ns for item in (self.image, self.video)], before)
+
+    def test_jpeg_prefix_survives_short_reads(self):
+        open_media = embedded.open_media
+
+        class ShortRead:
+            def __init__(self, file):
+                self.file = file
+
+            def __getattr__(self, name):
+                return getattr(self.file, name)
+
+            def read(self, size=-1):
+                return self.file.read(min(size, 4))
+
+        @contextmanager
+        def open_with_short_reads(path, *args, **kwargs):
+            with open_media(path, *args, **kwargs) as file:
+                yield ShortRead(file) if path == self.image else file
+
+        with patch.object(embedded, 'open_media', side_effect=open_with_short_reads):
+            embed_pair(self.image, self.video, uuid.uuid4())
+        image = self.image.read_bytes()
+        added = len(image) - len(self.photo_bytes)
+        self.assertEqual(image[:8] + image[8 + added:], self.photo_bytes)
 
     def test_video_rolls_back_if_photo_replace_fails(self):
         mtime = self.video.stat().st_mtime_ns

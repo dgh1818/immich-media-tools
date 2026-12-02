@@ -352,7 +352,13 @@ def embed_pair(image, video, cid, directories=None):
                     write_heif(photo, output, cid)
                 else:
                     photo.seek(0)
-                    output.write(photo.read(insert_at))
+                    remaining = insert_at
+                    while remaining:
+                        data = photo.read(remaining)
+                        if not data:
+                            raise ValueError('读取照片数据失败')
+                        output.write(data)
+                        remaining -= len(data)
                     output.write(jpeg_segment)
                     shutil.copyfileobj(photo, output, 1024 * 1024)
                 output.flush()
