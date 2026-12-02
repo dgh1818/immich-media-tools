@@ -3,8 +3,10 @@
 import os
 import json
 import threading
+import tempfile
 import urllib.request
 import uuid
+from pathlib import Path
 from unittest.mock import patch
 
 import psycopg
@@ -55,6 +57,10 @@ with psycopg.connect(**config) as conn:
 import app
 from http.server import ThreadingHTTPServer
 
+test_state = tempfile.TemporaryDirectory()
+app.STATE_DIR = Path(test_state.name)
+app.GEO_KEY_FILE = app.STATE_DIR / '.env'
+
 class Client:
     user_id = owner
     email = 'test@example.test'
@@ -80,8 +86,12 @@ try:
                               'database': config['dbname'], 'password': config['password']})
     rows = post('/api/geo/assets', {'scope': 'all'})['items']
     assert len(rows) == 1 and rows[0]['id'] == photo
+    assert post('/api/geo/key', {'key': 'test-key'})['saved']
+    assert app.read_geo_key() == 'test-key' and app.GEO_KEY_FILE.stat().st_mode & 0o777 == 0o600
+    status = post('/api/geo/status', {})
+    assert status['hasKey'] and 'test-key' not in json.dumps(status)
     with patch('app.reverse_geocode', return_value={'country': '中国', 'state': '浙江省', 'city': '杭州市'}):
-        preview = post('/api/geo/preview', {'id': photo, 'key': 'test-key'})
+        preview = post('/api/geo/preview', {'id': photo})
     assert preview['place']['city'] == '杭州市'
     result = post('/api/geo/apply', {'ids': [photo]})
     assert result['results'][0]['place']['city'] == '杭州市'
@@ -91,4 +101,5 @@ try:
 finally:
     server.shutdown()
     server.server_close()
+    test_state.cleanup()
 print('PostgreSQL and HTTP integration passed: scope, preview, update, stale-preview rejection')

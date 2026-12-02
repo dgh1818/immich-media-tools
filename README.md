@@ -18,7 +18,7 @@
 
 网页的“逆地理编码”工具从当前登录账户中列出带坐标的媒体，可选择全库或主界面指定的外部图库文件夹。填写具备逆地理编码权限的 Petal Maps API Key，选择媒体并**预览**新地点；确认后，工具定向更新 Immich 数据库里的国家、省和城市。相同坐标的结果在当前会话复用，以减少 API 请求。
 
-官方 Immich API 不支持直接改写上述三个字段，因此此功能需要连接 Immich PostgreSQL。**推荐将工具加入同一个 Compose 项目**，通过内部网络连接数据库并复用现有 `.env` 中的 `DB_USERNAME`、`DB_DATABASE_NAME` 和 `DB_PASSWORD`。数据库不需要向局域网开放端口，也不需要在网页重复填写密码；Petal Maps Key 在网页填写，不写入配置文件。
+官方 Immich API 不支持直接改写上述三个字段，因此此功能需要连接 Immich PostgreSQL。**推荐将工具加入同一个 Compose 项目**，通过内部网络连接数据库并复用现有 `.env` 中的 `DB_USERNAME`、`DB_DATABASE_NAME` 和 `DB_PASSWORD`。数据库不需要向局域网开放端口，也不需要在网页重复填写密码。
 
 工具只处理当前 Immich 登录账户下选中的资产，不启动全图库元数据分析，不修改媒体文件。数据库更新会触发 Immich 自身的更新时间及同步标识；如服务器以后重新提取该资产元数据，地址可能再次被服务器的逆地理编码结果覆盖。
 
@@ -49,7 +49,7 @@ docker compose -f docker-compose.yml -f docker-compose.immich.example.yml up -d 
 
 标准 Immich Compose 的数据库服务名是 `database`，内部端口为 `5432`。如果你的项目更改了服务名，请修改示例中的 `CID_DB_HOST`；如果数据库在自定义网络，设置 `CID_TOOL_DB_NETWORK` 为原 Compose 文件中声明的网络名。以后用 Compose 管理该组合时也要带上两个 `-f` 文件。更新时先运行 `docker compose -f docker-compose.yml -f docker-compose.immich.example.yml pull immich-media-tools`，再执行上面的命令，不需要重建 Immich 服务。
 
-容器有权更新所连接数据库；应妥善保管工具访问密码，只在可信网络使用，跨不可信网络访问时通过 HTTPS 反向代理。工具不会保存网页输入的 Immich 密码、数据库密码或 Petal Maps Key；Compose 提供的数据库密码仍由 Docker 作为容器环境变量管理。`state/` 保存工具密码的哈希，更新或重建容器时需保留。
+容器有权更新所连接数据库；应妥善保管工具访问密码，只在可信网络使用，跨不可信网络访问时通过 HTTPS 反向代理。网页输入的 Petal Maps Key 保存在持久化目录的 `/state/.env`（文件权限 `0600`），页面不回显密钥；Immich 密码和网页输入的数据库密码不写入配置文件。Compose 提供的数据库密码仍由 Docker 作为容器环境变量管理。`state/` 还保存工具密码的哈希，更新或重建容器时需保留。
 
 ## 单独运行
 

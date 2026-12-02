@@ -24,6 +24,7 @@ from immich_client import ImmichClient
 ROOT = Path(os.environ.get('CID_MEDIA_ROOT', '/media')).resolve(strict=True)
 STATE_DIR = Path(os.environ.get('CID_STATE_DIR', str(Path(__file__).with_name('state'))))
 AUTH_FILE = STATE_DIR / 'auth.json'
+GEO_KEY_FILE = STATE_DIR / '.env'
 EXIFTOOL = os.environ.get('CID_EXIFTOOL', 'exiftool')
 FFPROBE = os.environ.get('CID_FFPROBE', 'ffprobe')
 IMAGES = {'.jpg', '.jpeg', '.heic', '.heif'}
@@ -39,6 +40,40 @@ GEO_PREVIEWS = {}
 GEO_CACHE = {}
 SESSION_SECONDS = 7 * 24 * 60 * 60
 HTML = Path(__file__).with_name('index.html').read_bytes()
+
+
+def read_geo_key():
+    if not GEO_KEY_FILE.exists():
+        return ''
+    for line in GEO_KEY_FILE.read_text(encoding='utf-8').splitlines():
+        name, separator, value = line.partition('=')
+        if separator and name == 'PETALMAP_API_KEY':
+            try:
+                key = json.loads(value)
+            except ValueError:
+                raise ValueError('已保存的 Petal Maps Key 格式无效') from None
+            if not isinstance(key, str):
+                raise ValueError('已保存的 Petal Maps Key 格式无效')
+            return key
+    return ''
+
+
+def save_geo_key(key):
+    if not isinstance(key, str) or not key.strip() or len(key) > 4096 or '\n' in key or '\r' in key:
+        raise ValueError('请填写有效的 Petal Maps API Key')
+    STATE_DIR.mkdir(parents=True, exist_ok=True)
+    temporary = STATE_DIR / ('.env-' + uuid.uuid4().hex)
+    try:
+        fd = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        with os.fdopen(fd, 'w', encoding='utf-8') as output:
+            output.write('PETALMAP_API_KEY=' + json.dumps(key.strip()) + '\n')
+            output.flush()
+            os.fsync(output.fileno())
+        os.chmod(temporary, 0o600)
+        os.replace(temporary, GEO_KEY_FILE)
+    finally:
+        if temporary.exists():
+            temporary.unlink()
 
 
 def set_password(password):
@@ -438,7 +473,14 @@ class Handler(BaseHTTPRequestHandler):
             if path == '/api/geo/status':
                 with AUTH_LOCK:
                     connected = self.session_token() in GEO_CONNECTIONS
-                return self.respond(200, {'connected': connected, 'defaults': database_defaults()})
+                    has_key = bool(read_geo_key())
+                return self.respond(200, {'connected': connected, 'defaults': database_defaults(), 'hasKey': has_key})
+            if path == '/api/geo/key':
+                with AUTH_LOCK:
+                    save_geo_key(data.get('key'))
+                    GEO_CACHE.pop(self.session_token(), None)
+                    GEO_CACHE[self.session_token()] = {}
+                return self.respond(200, {'saved': True})
             if path == '/api/geo/connect':
                 with AUTH_LOCK:
                     client = IMMICH_CONNECTIONS.get(self.session_token())
@@ -472,7 +514,8 @@ class Handler(BaseHTTPRequestHandler):
                     if len(matches) != 1:
                         raise ValueError('未找到带有坐标的照片或视频')
                     old = matches[0]
-                    key = data.get('key', '')
+                    with AUTH_LOCK:
+                        key = data.get('key') or read_geo_key()
                     if not isinstance(key, str):
                         raise ValueError('请填写 Petal Maps API Key')
                     cache_key = (hashlib.sha256(key.encode()).hexdigest(), old['latitude'], old['longitude'])

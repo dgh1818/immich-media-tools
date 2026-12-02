@@ -199,7 +199,7 @@
       </details>
       <div class="row" style="margin-top:14px"><button class="btn secondary" id="geoConnect">连接数据库</button><span class="muted" id="geoDbStatus">尚未连接</span></div>
       <div class="geo-grid">
-        <div><label class="field" for="geoKey">Petal Maps API Key</label><input class="input" id="geoKey" type="password" autocomplete="off" placeholder="填写可调用逆地理编码的 Key"></div>
+        <div><label class="field" for="geoKey">Petal Maps API Key</label><div class="row"><input class="input path-input" id="geoKey" type="password" autocomplete="off" placeholder="填写可调用逆地理编码的 Key"><button class="btn secondary" id="geoSaveKey">保存</button></div><span class="muted" id="geoKeyStatus">填写后自动保存到容器的持久化目录</span></div>
         <div><label class="field" for="geoScope">处理范围</label><select class="input" id="geoScope"><option value="all">当前账户的全部媒体</option><option value="directory">主界面选择的文件夹及子目录</option></select></div>
       </div>
       <div class="row" style="margin-top:14px"><button class="btn primary" id="geoLoad">读取带坐标的媒体</button><button class="btn secondary" id="geoSelectAll">全选本页</button><button class="btn secondary" id="geoPrevious">上一页</button><button class="btn secondary" id="geoNext">下一页</button><span class="muted" id="geoPage"></span></div>
@@ -211,7 +211,8 @@
   </div>
 <script>
   let pairs = [], stopRequested = false, setupRequired = false, folderCurrent = '.', folderParent = null;
-  let geoItems = [], geoOffset = 0, geoMore = false, geoStopRequested = false;
+  let geoItems = [], geoOffset = 0, geoMore = false, geoStopRequested = false, geoHasKey = false;
+  let geoKeyPending = Promise.resolve();
   const $ = id => document.getElementById(id);
   async function api(path, data) {
     const response = await fetch(path, {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(data)});
@@ -403,6 +404,8 @@
       if (!host) { try { host = new URL(localStorage.getItem('immichAddress')).hostname; } catch (_) {} }
       $('geoHost').value = host || ''; $('geoPort').value = defaults.port; $('geoUser').value = defaults.user; $('geoDbName').value = defaults.database;
       $('geoDbPassword').value = ''; $('geoDbDetails').open = !defaults.hasPassword;
+      geoHasKey = data.hasKey; $('geoKey').value = '';
+      $('geoKeyStatus').textContent = geoHasKey ? 'Key 已保存，留空即可使用；填写新 Key 可替换' : '填写后自动保存到容器的持久化目录';
       $('geoDbStatus').textContent = data.connected ? '数据库已连接' : (defaults.hasPassword ? '已读取 Compose 配置，请连接数据库' : '请填写数据库连接信息');
     } catch (error) { $('geoStatus').textContent = error.message; }
   };
@@ -413,6 +416,19 @@
       $('geoDbPassword').value = ''; $('geoDbStatus').textContent = '数据库已连接'; $('geoDbDetails').open = false;
     } catch (error) { $('geoDbStatus').textContent = error.message; }
   };
+  function queueGeoKeySave() {
+    geoKeyPending = geoKeyPending.catch(() => {}).then(async () => {
+      const key = $('geoKey').value;
+      if (!key.trim()) return;
+      $('geoKeyStatus').textContent = '正在保存 Key…';
+      await api('/api/geo/key', {key});
+      if ($('geoKey').value === key) $('geoKey').value = '';
+      geoHasKey = true; $('geoKeyStatus').textContent = 'Key 已保存，留空即可使用；填写新 Key 可替换';
+    });
+    return geoKeyPending;
+  }
+  $('geoKey').onchange = () => { queueGeoKeySave().catch(error => { $('geoKeyStatus').textContent = error.message; }); };
+  $('geoSaveKey').onclick = () => { queueGeoKeySave().catch(error => { $('geoKeyStatus').textContent = error.message; }); };
   const geoAddress = item => [item.country, item.state, item.city].filter(Boolean).join(' / ') || '未设置';
   function showGeoItems() {
     const list = $('geoList'); list.replaceChildren();
@@ -442,13 +458,15 @@
   $('geoSelectAll').onclick = () => { const select = geoItems.some(item => !item.selected); geoItems.forEach(item => { item.selected = select; }); showGeoItems(); };
   $('geoStop').onclick = () => { geoStopRequested = true; $('geoStop').disabled = true; };
   $('geoPreview').onclick = async () => {
-    const selected = geoItems.filter(item => item.selected), key = $('geoKey').value;
-    if (!selected.length || !key.trim()) { $('geoStatus').textContent = '请填写 API Key 并选择媒体。'; return; }
+    const selected = geoItems.filter(item => item.selected);
+    try { await geoKeyPending; if ($('geoKey').value.trim()) await queueGeoKeySave(); }
+    catch (error) { $('geoStatus').textContent = error.message; return; }
+    if (!selected.length || !geoHasKey) { $('geoStatus').textContent = '请填写 API Key 并选择媒体。'; return; }
     $('geoPreview').disabled = true; $('geoApply').disabled = true; $('geoStop').disabled = false; geoStopRequested = false;
     for (const [index, item] of selected.entries()) {
       if (geoStopRequested) break;
       $('geoStatus').textContent = '正在预览 ' + (index + 1) + ' / ' + selected.length + '…';
-      try { const result = await api('/api/geo/preview', {id:item.id, key}); item.place = result.place; item.error = ''; }
+      try { const result = await api('/api/geo/preview', {id:item.id}); item.place = result.place; item.error = ''; }
       catch (error) { item.place = null; item.error = error.message; }
       showGeoItems();
     }
