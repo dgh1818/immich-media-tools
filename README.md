@@ -74,3 +74,9 @@ docker compose -f compose.release.yaml up -d
 ## 让 AI 部署
 
 可以把本项目地址发给支持 Agent Skills 的 AI，请它阅读 [部署 Skill](.agents/skills/immich-media-tools-deploy/SKILL.md) 和 [AI 操作说明](AGENTS.md)，通过浏览器协助在 NAS 上部署，并按需加入现有 Immich 项目。需要地点修正时，AI 会先询问是否已有 Petal Maps Key：有则优先测试和复用，没有再协助申请；不要在聊天中发送 Key。申请步骤见 [Petal Maps 申请 Skill](https://github.com/dgh1818/immich_ohos/blob/v2.4.1-ohos-hdr/.agents/skills/immich-ohos-petal-map/SKILL.md)。AI 会按实际环境确认媒体目录、访问方式和是否需要数据库功能；首次登录密码在工具网页设置。只使用动态照片配对时无需 Key。
+
+例如，可以对支持本地浏览器操作的 AI 说：
+
+> 请阅读 https://github.com/dgh1818/immich-media-tools 的部署 Skill，通过浏览器帮我把工具加到 NAS 现有的 Immich 项目。我已有 Petal Maps Key，请先测试能否用于逆地理编码。
+
+如果还没有 Key，把最后一句改成“我还没有 Key，请协助我申请”。
