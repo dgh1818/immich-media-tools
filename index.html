@@ -466,7 +466,7 @@
     for (const [index, item] of selected.entries()) {
       if (geoStopRequested) break;
       $('geoStatus').textContent = '正在预览 ' + (index + 1) + ' / ' + selected.length + '…';
-      try { const result = await api('/api/geo/preview', {id:item.id}); item.place = result.place; item.error = ''; }
+      try { const result = await api('/api/geo/preview', {id:item.id}); Object.assign(item, result.old); item.place = result.place; item.error = ''; }
       catch (error) { item.place = null; item.error = error.message; }
       showGeoItems();
     }
