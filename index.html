@@ -324,7 +324,8 @@
       const imagePath = addText(files, 'div', '', 'file-path'); addText(imagePath, 'b', '照片  '); imagePath.append(document.createTextNode(pair.image));
       const videoPath = addText(files, 'div', '', 'file-path'); addText(videoPath, 'b', '视频  '); videoPath.append(document.createTextNode(pair.video));
       if (pair.hasSidecar) addText(files, 'span', '已有 XMP，已跳过', 'warning');
-      if (pair.hasIdentifier) addText(files, 'span', '已有配对标识，可直接关联到 Immich', 'warning');
+      if (pair.pendingRecovery) addText(files, 'span', '上次写入中断：请核对并重新选择这组文件执行写入以恢复', 'warning');
+      if (pair.hasIdentifier && !pair.pendingRecovery) addText(files, 'span', '已有配对标识，可直接关联到 Immich', 'warning');
       if (pair.ambiguous) addText(files, 'span', '同名候选不止一组，请逐一核对', 'warning');
       label.append(files); row.append(label);
       const details = document.createElement('details'); addText(details, 'summary', '预览照片和视频 · 查看元数据');
@@ -348,7 +349,7 @@
             '\n拍摄时间：' + (info.date || '未读到') + '　视频时长：' + (info.duration || '未读到') + ' 秒' +
             '\n鸿蒙 covertime：' + (info.coverTime || '未读到') + '　videoId：' + (info.videoId || '未读到') +
             '\n原文件已有配对标识：' + (info.existingIds.join(', ') || '未读到') + '\n已有 XMP：' + (info.sidecars.join(', ') || '无');
-          if (info.existingIds.length) { pair.hasIdentifier = true; addText(files, 'span', '已有配对标识，可直接关联到 Immich', 'warning'); }
+          if (info.existingIds.length) { pair.hasIdentifier = true; if (!pair.pendingRecovery) addText(files, 'span', '已有配对标识，可直接关联到 Immich', 'warning'); }
         } catch (error) { metadata.textContent = error.message; }
       });
       row.append(details); container.append(row);
@@ -365,7 +366,7 @@
     } catch (error) { $('status').textContent = error.message; }
     finally { $('scan').disabled = false; }
   };
-  $('selectAll').onclick = () => { document.querySelectorAll('.choice').forEach(input => { const pair = pairs[Number(input.value)]; input.checked = !pair.ambiguous && !pair.hasSidecar && !pair.hasIdentifier; }); updateCount(); };
+  $('selectAll').onclick = () => { document.querySelectorAll('.choice').forEach(input => { const pair = pairs[Number(input.value)]; input.checked = !pair.ambiguous && (pair.pendingRecovery || (!pair.hasSidecar && !pair.hasIdentifier)); }); updateCount(); };
   $('clear').onclick = () => { document.querySelectorAll('.choice').forEach(input => input.checked = false); updateCount(); };
   $('stop').onclick = () => { stopRequested = true; $('stop').disabled = true; };
   $('linkSelected').onclick = async () => {
@@ -394,7 +395,7 @@
         const result = data.results[0];
         messages.push(result.image + ': ' + (result.error ? '跳过：' + result.error : '已写入 ' + result.cid + (result.linked ? '，' + result.linked : result.linkError ? '；关联失败：' + result.linkError : '')));
         if (result.cid) {
-          pairs.forEach(item => { if (item.image === pair.image || item.video === pair.video) { if (mode === 'embedded') item.hasIdentifier = true; else item.hasSidecar = true; } });
+          pairs.forEach(item => { if (item.image === pair.image || item.video === pair.video) { item.pendingRecovery = false; if (mode === 'embedded') item.hasIdentifier = true; else item.hasSidecar = true; } });
         }
       }
     } catch (error) { messages.push('处理已中断：' + error.message); }

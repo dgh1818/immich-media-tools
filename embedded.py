@@ -1,10 +1,18 @@
+import hashlib
+import json
 import os
 import shutil
 import stat
 import struct
 import tempfile
 import uuid
+from contextlib import contextmanager
 from pathlib import Path
+
+try:
+    import fcntl
+except ImportError:
+    fcntl = None
 
 
 XMP_HEADER = b'http://ns.adobe.com/xap/1.0/\x00'
@@ -82,40 +90,246 @@ def check_mp4(file):
 
 
 def unchanged(before, after):
-    return (before.st_dev, before.st_ino, before.st_size, before.st_mtime_ns, before.st_ctime_ns) == (
-        after.st_dev, after.st_ino, after.st_size, after.st_mtime_ns, after.st_ctime_ns)
+    return snapshot(before) == snapshot(after)
 
 
-def embed_pair(image, video, cid):
+def snapshot(value, *, ctime=True):
+    fields = ('st_dev', 'st_ino', 'st_size', 'st_mtime_ns', 'st_mode', 'st_uid', 'st_gid', 'st_nlink')
+    if ctime:
+        fields += ('st_ctime_ns',)
+    return {field: getattr(value, field) for field in fields}
+
+
+def video_fingerprint(file, size):
+    digest = hashlib.sha256()
+    first = min(size, 65536)
+    last = max(first, size - 65536)
+    for offset, length in ((0, first), (last, size - last)):
+        file.seek(offset)
+        data = file.read(length)
+        if len(data) != length:
+            raise ValueError('读取视频检查数据失败')
+        digest.update(data)
+    return digest.hexdigest()
+
+
+def journal_path(path):
+    return path.with_name('.' + path.name + '.immich-cid-journal')
+
+
+def pending_pair(image, video):
+    return any(os.path.lexists(journal_path(path)) for path in (image, video))
+
+
+@contextmanager
+def lock_pair(image, video):
+    # The Docker deployment is Linux. If directory locks/fsync are unavailable,
+    # refusing the operation is safer than promising crash recovery without them.
+    if fcntl is None or not hasattr(os, 'O_DIRECTORY'):
+        raise ValueError('当前系统不支持安全内嵌写入所需的目录锁和同步')
+    directories = []
+    try:
+        for path in (image.parent, video.parent):
+            fd = os.open(path, os.O_RDONLY | os.O_DIRECTORY)
+            info = os.fstat(fd)
+            key = (info.st_dev, info.st_ino)
+            if any(item[0] == key for item in directories):
+                os.close(fd)
+            else:
+                directories.append((key, fd))
+        directories.sort()
+        for _, fd in directories:
+            fcntl.flock(fd, fcntl.LOCK_EX)
+        yield [fd for _, fd in directories]
+    finally:
+        for _, fd in reversed(directories):
+            os.close(fd)
+
+
+def sync_directories(directories):
+    for fd in directories:
+        os.fsync(fd)
+
+
+def open_media(path, writable=False):
+    flags = (os.O_RDWR if writable else os.O_RDONLY) | getattr(os, 'O_NOFOLLOW', 0) | getattr(os, 'O_NONBLOCK', 0)
+    fd = os.open(path, flags)
+    if not stat.S_ISREG(os.fstat(fd).st_mode):
+        os.close(fd)
+        raise ValueError('媒体必须是普通文件')
+    return os.fdopen(fd, 'r+b' if writable else 'rb', buffering=0)
+
+
+def create_journal(path, data, directories):
+    fd, temporary = tempfile.mkstemp(prefix='.immich-cid-journal-', dir=path.parent)
+    try:
+        with os.fdopen(fd, 'wb') as output:
+            output.write(data)
+            output.flush()
+            os.fsync(output.fileno())
+        # A complete, synced record becomes visible atomically and cannot replace
+        # another transaction's record, even when the process is killed here.
+        os.link(temporary, path)
+        os.unlink(temporary)
+        sync_directories(directories)
+    finally:
+        if os.path.lexists(temporary):
+            os.unlink(temporary)
+
+
+def recover_pair(image, video, directories=None):
+    if directories is None:
+        with lock_pair(image, video) as directories:
+            return recover_pair(image, video, directories)
+    paths = [journal_path(image), journal_path(video)]
+    records = []
+    for path in paths:
+        try:
+            fd = os.open(path, os.O_RDONLY | getattr(os, 'O_NOFOLLOW', 0) | getattr(os, 'O_NONBLOCK', 0))
+        except FileNotFoundError:
+            continue
+        with os.fdopen(fd, 'rb') as source:
+            info = os.fstat(source.fileno())
+            if not stat.S_ISREG(info.st_mode):
+                raise ValueError('恢复记录不是普通文件，请人工核查')
+            data = source.read(65537)
+            if len(data) > 65536:
+                raise ValueError('恢复记录无效，请人工核查')
+            records.append((path, (info.st_dev, info.st_ino), data))
+    if not records:
+        return None
+    try:
+        if any(item[2] != records[0][2] for item in records):
+            raise ValueError('恢复记录不一致')
+        record = json.loads(records[0][2])
+        if (record['version'] != 1 or record['image'] != os.path.abspath(image)
+                or record['video'] != os.path.abspath(video)):
+            raise ValueError('恢复记录属于另一组文件')
+        if not isinstance(record['cid'], str):
+            raise ValueError('恢复记录的 CID 无效')
+        cid = str(uuid.UUID(record['cid']))
+        temporary_name = record['temporary']
+        if (not isinstance(temporary_name, str) or Path(temporary_name).name != temporary_name
+                or not temporary_name.startswith('.' + image.name + '.immich-')):
+            raise ValueError('恢复记录的临时文件名无效')
+        old_image, new_image, old_video = record['old_image'], record['new_image'], record['old_video']
+        fingerprint = record['video_fingerprint']
+        if not isinstance(fingerprint, str) or len(fingerprint) != 64:
+            raise ValueError('恢复记录的视频检查数据无效')
+        atime = record['video_atime_ns']
+        if type(atime) is not int:
+            raise ValueError('恢复记录的时间无效')
+        fields = {'st_dev', 'st_ino', 'st_size', 'st_mtime_ns', 'st_mode', 'st_uid', 'st_gid', 'st_nlink'}
+        for values, expected in ((old_image, fields | {'st_ctime_ns'}), (new_image, fields),
+                                 (old_video, fields | {'st_ctime_ns'})):
+            if (not isinstance(values, dict) or values.keys() != expected
+                    or any(type(value) is not int for value in values.values())
+                    or values['st_nlink'] != 1 or not stat.S_ISREG(values['st_mode'])):
+                raise ValueError('恢复记录的文件信息无效')
+        video_size = old_video['st_size']
+        if video_size < 0:
+            raise ValueError('恢复记录的视频大小无效')
+    except (KeyError, TypeError, ValueError, json.JSONDecodeError) as error:
+        raise ValueError('恢复记录无效或不属于所选文件，请人工核查') from error
+
+    packet = xmp_packet(cid)
+    video_box = struct.pack('>I4s', 24 + len(packet), b'uuid') + XMP_UUID + packet
+    temporary = image.parent / temporary_name
+    with open_media(image) as photo, open_media(video, writable=True) as motion:
+        photo_stat, motion_stat = os.fstat(photo.fileno()), os.fstat(motion.fileno())
+        original = snapshot(photo_stat) == old_image
+        committed = snapshot(photo_stat, ctime=False) == new_image
+        current_video = snapshot(motion_stat, ctime=False)
+        expected_video = {key: value for key, value in old_video.items() if key != 'st_ctime_ns'}
+        for key in ('st_size', 'st_mtime_ns'):
+            current_video.pop(key)
+            expected_video.pop(key)
+        if (not (original or committed) or current_video != expected_video or motion_stat.st_nlink != 1
+                or not video_size <= motion_stat.st_size <= video_size + len(video_box)):
+            raise ValueError('媒体在中断后发生变化，未自动恢复，请人工核查')
+        if video_fingerprint(motion, video_size) != fingerprint:
+            raise ValueError('视频原有内容与恢复记录不一致，未自动恢复，请人工核查')
+        motion.seek(video_size)
+        tail = motion.read(motion_stat.st_size - video_size)
+        if tail != video_box[:len(tail)] or (committed and len(tail) != len(video_box)):
+            raise ValueError('视频内容与恢复记录不一致，未自动恢复，请人工核查')
+        if (not unchanged(photo_stat, os.stat(image, follow_symlinks=False))
+                or not unchanged(motion_stat, os.stat(video, follow_symlinks=False))
+                or not unchanged(motion_stat, os.fstat(motion.fileno()))):
+            raise ValueError('恢复期间媒体文件发生变化，未自动恢复，请人工核查')
+        if original and tail:
+            motion.truncate(video_size)
+        os.utime(motion.fileno(), ns=(atime, old_video['st_mtime_ns']))
+        current = os.fstat(motion.fileno())
+        if (current.st_nlink != 1 or current.st_mtime_ns != old_video['st_mtime_ns']
+                or current.st_size != video_size + (len(video_box) if committed else 0)):
+            raise ValueError('无法完整恢复视频大小或修改时间，请保留恢复记录并核查')
+        os.fsync(motion.fileno())
+        # A rename must reach disk before either journal is removed.
+        sync_directories(directories)
+
+    if os.path.lexists(temporary):
+        temp_stat = os.stat(temporary, follow_symlinks=False)
+        if snapshot(temp_stat, ctime=False) != new_image:
+            raise ValueError('恢复临时文件发生变化，未删除，请人工核查')
+        os.unlink(temporary)
+    for path, identity, _ in records:
+        info = os.stat(path, follow_symlinks=False)
+        if (info.st_dev, info.st_ino) != identity:
+            raise ValueError('恢复记录发生变化，未删除，请人工核查')
+        os.unlink(path)
+    sync_directories(directories)
+    return cid if committed else None
+
+
+def embed_pair(image, video, cid, directories=None):
+    if directories is None:
+        with lock_pair(image, video) as directories:
+            return embed_pair(image, video, cid, directories)
     if image.suffix.lower() not in ('.jpg', '.jpeg') or video.suffix.lower() != '.mp4':
         raise ValueError('内嵌模式目前支持 JPEG 照片与 MP4 视频')
+    recovered = recover_pair(image, video, directories)
+    if recovered:
+        return recovered
+    sync_directories(directories)
+    cid = str(uuid.UUID(str(cid)))
     packet = xmp_packet(cid)
     jpeg_payload = XMP_HEADER + packet
     jpeg_segment = b'\xff\xe1' + struct.pack('>H', len(jpeg_payload) + 2) + jpeg_payload
     video_box = struct.pack('>I4s', 24 + len(packet), b'uuid') + XMP_UUID + packet
     temporary = None
-    with image.open('rb') as photo, video.open('r+b', buffering=0) as motion:
+    temporary_identity = None
+    with open_media(image) as photo, open_media(video, writable=True) as motion:
         photo_stat, motion_stat = os.fstat(photo.fileno()), os.fstat(motion.fileno())
         if photo_stat.st_nlink != 1 or (hasattr(os, 'geteuid') and os.geteuid() not in (0, photo_stat.st_uid)):
             raise ValueError('照片的文件所有者或硬链接不适合安全内嵌')
+        if motion_stat.st_nlink != 1:
+            raise ValueError('视频存在多个硬链接，不能安全内嵌')
         if hasattr(os, 'geteuid') and os.geteuid() not in (0, motion_stat.st_uid):
             raise ValueError('当前用户不能保留视频的修改时间，请调整文件所有者或容器用户')
         insert_at = jpeg_insert_position(photo)
         video_size = check_mp4(motion)
+        fingerprint = video_fingerprint(motion, video_size)
         try:
             fd, temporary = tempfile.mkstemp(prefix='.' + image.name + '.immich-', dir=image.parent)
+            info = os.fstat(fd)
+            temporary_identity = (info.st_dev, info.st_ino)
             with os.fdopen(fd, 'wb') as output:
                 photo.seek(0)
                 output.write(photo.read(insert_at))
                 output.write(jpeg_segment)
                 shutil.copyfileobj(photo, output, 1024 * 1024)
                 output.flush()
-                os.fsync(output.fileno())
                 if hasattr(os, 'fchown'):
                     os.fchown(output.fileno(), photo_stat.st_uid, photo_stat.st_gid)
-            shutil.copystat(image, temporary, follow_symlinks=False)
-            os.utime(temporary, ns=(photo_stat.st_atime_ns, photo_stat.st_mtime_ns))
-            temporary_stat = os.stat(temporary)
+                shutil.copystat(image, temporary, follow_symlinks=False)
+                os.utime(temporary, ns=(photo_stat.st_atime_ns, photo_stat.st_mtime_ns))
+                output.flush()
+                os.fsync(output.fileno())
+            temporary_stat = os.stat(temporary, follow_symlinks=False)
+            if ((temporary_stat.st_dev, temporary_stat.st_ino) != temporary_identity
+                    or temporary_stat.st_nlink != 1 or not stat.S_ISREG(temporary_stat.st_mode)):
+                raise ValueError('临时照片发生变化，请重新扫描')
             if ((temporary_stat.st_uid, temporary_stat.st_gid, stat.S_IMODE(temporary_stat.st_mode), temporary_stat.st_mtime_ns)
                     != (photo_stat.st_uid, photo_stat.st_gid, stat.S_IMODE(photo_stat.st_mode), photo_stat.st_mtime_ns)):
                 raise ValueError('无法完整保留照片的权限或修改时间')
@@ -123,31 +337,57 @@ def embed_pair(image, video, cid):
                 for name in os.listxattr(photo.fileno()):
                     if os.getxattr(photo.fileno(), name) != os.getxattr(temporary, name):
                         raise ValueError('无法完整保留照片的扩展属性')
-            if not unchanged(photo_stat, image.stat()) or not unchanged(motion_stat, video.stat()):
+            if (not unchanged(photo_stat, os.stat(image, follow_symlinks=False))
+                    or not unchanged(motion_stat, os.stat(video, follow_symlinks=False))
+                    or not unchanged(motion_stat, os.fstat(motion.fileno()))):
                 raise ValueError('处理期间媒体文件发生变化，请重新扫描')
+            record = {'version': 1, 'image': os.path.abspath(image), 'video': os.path.abspath(video),
+                      'cid': cid, 'temporary': Path(temporary).name,
+                      'old_image': snapshot(photo_stat), 'new_image': snapshot(temporary_stat, ctime=False),
+                      'old_video': snapshot(motion_stat), 'video_atime_ns': motion_stat.st_atime_ns,
+                      'video_fingerprint': fingerprint}
+            data = json.dumps(record, sort_keys=True, separators=(',', ':')).encode('utf-8')
             try:
+                # Persist both lookup records and the prepared photo before modifying
+                # either media file. Photo and video may be on different filesystems.
+                sync_directories(directories)
+                for path in (journal_path(image), journal_path(video)):
+                    create_journal(path, data, directories)
+                if (not unchanged(photo_stat, os.stat(image, follow_symlinks=False))
+                        or not unchanged(motion_stat, os.stat(video, follow_symlinks=False))
+                        or not unchanged(motion_stat, os.fstat(motion.fileno()))):
+                    raise ValueError('处理期间媒体文件发生变化，请重新扫描')
                 motion.seek(video_size)
-                written = motion.write(video_box)
+                written = os.write(motion.fileno(), video_box)
                 if written != len(video_box):
                     raise OSError('无法完整写入视频配对标识')
-                motion.flush()
-                os.fsync(motion.fileno())
                 os.utime(motion.fileno(), ns=(motion_stat.st_atime_ns, motion_stat.st_mtime_ns))
-                if os.fstat(motion.fileno()).st_mtime_ns != motion_stat.st_mtime_ns:
+                os.fsync(motion.fileno())
+                current = os.fstat(motion.fileno())
+                video_path_stat = os.stat(video, follow_symlinks=False)
+                if (current.st_mtime_ns != motion_stat.st_mtime_ns or current.st_nlink != 1
+                        or current.st_size != video_size + len(video_box)
+                        or snapshot(current, ctime=False) != snapshot(video_path_stat, ctime=False)):
                     raise OSError('无法完整保留视频的修改时间')
+                if not unchanged(photo_stat, os.stat(image, follow_symlinks=False)):
+                    raise ValueError('处理期间照片发生变化，请重新扫描')
+                if not unchanged(temporary_stat, os.stat(temporary, follow_symlinks=False)):
+                    raise ValueError('临时照片发生变化，请重新扫描')
                 os.replace(temporary, image)
                 temporary = None
+                return recover_pair(image, video, directories)
             except Exception as error:
-                current = os.fstat(motion.fileno())
-                if video_size <= current.st_size <= video_size + len(video_box):
-                    motion.seek(video_size)
-                    if motion.read(current.st_size - video_size) == video_box[:current.st_size - video_size]:
-                        motion.truncate(video_size)
-                        os.fsync(motion.fileno())
-                        os.utime(motion.fileno(), ns=(motion_stat.st_atime_ns, motion_stat.st_mtime_ns))
-                        raise
-                raise ValueError('视频在处理期间发生变化，未自动回退，请核对文件') from error
+                if pending_pair(image, video):
+                    try:
+                        recover_pair(image, video, directories)
+                    except Exception as recovery_error:
+                        raise ValueError(f'写入中断且无法自动恢复，请保留恢复记录并核查：{recovery_error}') from error
+                raise
         finally:
-            if temporary is not None:
-                Path(temporary).unlink(missing_ok=True)
-    return str(cid)
+            if temporary is not None and not pending_pair(image, video):
+                try:
+                    info = os.stat(temporary, follow_symlinks=False)
+                    if (info.st_dev, info.st_ino) == temporary_identity:
+                        os.unlink(temporary)
+                except FileNotFoundError:
+                    pass

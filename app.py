@@ -11,12 +11,13 @@ import subprocess
 import threading
 import time
 import uuid
+from contextlib import nullcontext
 from http.cookies import CookieError, SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
-from embedded import embed_pair
+from embedded import embed_pair, fcntl, lock_pair, pending_pair, recover_pair
 from geocode import database_config, database_defaults, list_assets, reverse_geocode, update_asset, verify_database
 from immich_client import ImmichClient
 
@@ -230,8 +231,11 @@ def scan(directory, cross_directory=False):
                 ambiguous += 1
                 continue
             (image, image_sidecar), (video, video_sidecar) = images[0], videos[0]
-            pairs.append({'image': relative(image), 'video': relative(video),
-                          'hasSidecar': image_sidecar or video_sidecar})
+            pair = {'image': relative(image), 'video': relative(video),
+                    'hasSidecar': image_sidecar or video_sidecar}
+            if pending_pair(image, video):
+                pair['pendingRecovery'] = True
+            pairs.append(pair)
             if len(pairs) >= MAX_PAIRS:
                 truncated = True
                 break
@@ -245,8 +249,11 @@ def scan(directory, cross_directory=False):
             ambiguous += int(multiple)
             for image, image_sidecar in images:
                 for video, video_sidecar in sorted(videos, key=lambda item: (item[0].parent != image.parent, str(item[0]))):
-                    pairs.append({'image': relative(image), 'video': relative(video),
-                                  'hasSidecar': image_sidecar or video_sidecar, 'ambiguous': multiple})
+                    pair = {'image': relative(image), 'video': relative(video),
+                            'hasSidecar': image_sidecar or video_sidecar, 'ambiguous': multiple}
+                    if pending_pair(image, video):
+                        pair['pendingRecovery'] = True
+                    pairs.append(pair)
                     if len(pairs) >= MAX_PAIRS:
                         truncated = True
                         break
@@ -293,6 +300,18 @@ def inspect(image, video):
 
 
 def write_pair(image, video, cid, mode='sidecar'):
+    if mode == 'sidecar' and fcntl is None and not pending_pair(image, video):
+        return _write_pair(image, video, cid, mode, None)
+    with lock_pair(image, video) as directories:
+        recovered = recover_pair(image, video, directories)
+        if recovered:
+            if mode != 'embedded' or existing_sidecars(image, video):
+                raise ValueError(f'上次内嵌写入已完成，CID 为 {recovered}；请重新扫描核查')
+            return recovered
+        return _write_pair(image, video, cid, mode, directories)
+
+
+def _write_pair(image, video, cid, mode, directories):
     if existing_sidecars(image, video):
         raise ValueError('已有 XMP，未写入')
     tags = metadata(image, video)
@@ -301,7 +320,7 @@ def write_pair(image, video, cid, mode='sidecar'):
     if mode == 'embedded':
         if any(any(key.rsplit(':', 1)[-1] == 'XMP' for key in item) for item in tags):
             raise ValueError('原文件已包含 XMP，暂不支持内嵌写入')
-        return embed_pair(image, video, cid)
+        return embed_pair(image, video, cid, directories)
     if mode != 'sidecar':
         raise ValueError('无效的写入方式')
     content = ('<?xpacket begin="\ufeff" id="W5M0MpCehiHzreSzNTczkc9d"?>\n'
@@ -582,8 +601,11 @@ class Handler(BaseHTTPRequestHandler):
                 if client is None:
                     raise ValueError('请先连接 Immich')
                 image, video = pair_paths(data['image'], data['video'])
-                photo, motion = client.resolve_pair(relative(image), relative(video))
-                return self.respond(200, {'status': client.link(photo, motion)})
+                with WRITE_LOCK, (lock_pair(image, video) if fcntl else nullcontext()):
+                    if pending_pair(image, video):
+                        raise ValueError('上次内嵌写入尚待恢复，请先选择正确文件并重新执行写入')
+                    photo, motion = client.resolve_pair(relative(image), relative(video))
+                    return self.respond(200, {'status': client.link(photo, motion)})
             if path == '/api/directories':
                 return self.respond(200, directories(data.get('directory', '.')))
             if path == '/api/scan':
