@@ -14,7 +14,7 @@ description: Guide users through obtaining a Petal Maps key and deploying the in
 
    不论加入现有项目还是独立部署，都先在浏览器里读取已确认的 `immich-server` 的 `volumes` 和 Immich 外部图库路径，找出对应媒体挂载并展示候选，让用户选择；将选中挂载的 NAS **源路径**复制到工具配置，单目录使用 `CID_TOOL_MEDIA_PATH` 并挂载到 `/media`。解析 `${UPLOAD_LOCATION}` 等变量及相对路径时，以该项目实际使用的 `.env` 和 Compose 目录为准；若源是 Docker 命名卷，复用原卷而不当成 NAS 绝对路径，独立项目须确认实际卷名并声明为外部卷，避免创建同名新卷。不要把 Immich 容器内路径误当成 NAS 源路径，也不要把数据库、配置文件或无关挂载一并复制。若有多个所选媒体目录，可分别挂载到 `/media` 的不同子目录，替换单目录的 `/media` 挂载，确保工具能从 `/media` 浏览；需要写入配对信息时检查工具容器对这些目录的写权限，不修改 Immich 原有挂载或擅自更改权限。只有无法判断或没有合适挂载时，才请用户提供 NAS 媒体目录。
 5. 用户选择独立部署时，使用 [compose.release.yaml](https://github.com/dgh1818/immich-media-tools/blob/main/compose.release.yaml) 和 `.env.example`，在 NAS 容器界面创建独立项目并填写相应路径与网络；需要地点修正时再按实际网络在网页配置数据库连接。两种方式都保留原配置、现有工具状态及其他容器。如果 NAS 页面只能重新部署整个项目，先说明实际影响及停机范围，不能保证仅重建工具。
-6. 核对镜像、服务、端口和挂载；打开工具页面，让用户设置首次登录密码，再通过“连接 Immich”连接指定服务器。验证可浏览已挂载的文件夹；自动匹配图库路径有前提，失败时按页面提示配置路径，不自动更改目录权限。
+6. 两种部署方式默认拉取 `ghcr.io/dgh1818/immich-media-tools:latest`；用户选择 Docker Hub 时，设置 `CID_TOOL_IMAGE=docker.io/dgh18/immich-media-tools`，拉取地址为 `docker.io/dgh18/immich-media-tools:latest`，首次双端发布成功后才可用。需要固定版本时用 `CID_TOOL_IMAGE_TAG` 指定标签，镜像名本身不附带标签。核对镜像、服务、端口和挂载；打开工具页面，让用户设置首次登录密码，再通过“连接 Immich”连接指定服务器。验证可浏览已挂载的文件夹；自动匹配图库路径有前提，失败时按页面提示配置路径，不自动更改目录权限。
 7. 需要地点修正时，在工具网页打开“逆地理编码”，检查数据库配置并点击“连接数据库”，让用户在 `Petal Maps API Key` 字段填写 Key 并保存。选择一张带坐标的媒体预览地点，确认 API 成功；预览会消耗对应额度，不会写入地点。由用户审阅后再选择是否写回；Key 保存在工具的持久化状态目录，不需要改 Immich 服务端配置。
 
 保持媒体原件、已有 `state/`、数据库和其他容器；不要使用 `down -v`、删除已有卷或复位密码。版本发布后 `latest` 才更新；仅有 main 构建时使用用户明确选择的版本或 `edge`，不能把本地源码变化当作已发布镜像。媒体写入及数据库地点更新由用户在工具中预览和确认。

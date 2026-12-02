@@ -1,6 +1,6 @@
 services:
   immich-media-tools:
-    image: ghcr.io/dgh1818/immich-media-tools:${CID_TOOL_IMAGE_TAG:-latest}
+    image: ${CID_TOOL_IMAGE:-ghcr.io/dgh1818/immich-media-tools}:${CID_TOOL_IMAGE_TAG:-latest}
     restart: unless-stopped
     user: "${PUID:-1000}:${PGID:-1000}"
     environment:

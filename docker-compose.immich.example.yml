@@ -1,7 +1,7 @@
 # 将此文件与 Immich 的 docker-compose.yml 放在一起，并按 README 配置路径。
 services:
   immich-media-tools:
-    image: ghcr.io/dgh1818/immich-media-tools:latest
+    image: ${CID_TOOL_IMAGE:-ghcr.io/dgh1818/immich-media-tools}:${CID_TOOL_IMAGE_TAG:-latest}
     restart: unless-stopped
     user: "${CID_TOOL_PUID:-1000}:${CID_TOOL_PGID:-1000}"
     environment:
