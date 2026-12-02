@@ -318,7 +318,8 @@ def _write_pair(image, video, cid, mode, directories):
     if existing_identifiers(tags):
         raise ValueError('原文件已有 ContentIdentifier 或 MediaGroupUUID，未写入')
     if mode == 'embedded':
-        if any(any(key.rsplit(':', 1)[-1] == 'XMP' for key in item) for item in tags):
+        check_xmp = tags[1:] if image.suffix.lower() in ('.heic', '.heif') else tags
+        if any(any(key.rsplit(':', 1)[-1] == 'XMP' for key in item) for item in check_xmp):
             raise ValueError('原文件已包含 XMP，暂不支持内嵌写入')
         return embed_pair(image, video, cid, directories)
     if mode != 'sidecar':

@@ -4,9 +4,11 @@ import os
 import shutil
 import stat
 import struct
+import subprocess
 import tempfile
 import uuid
 from contextlib import contextmanager
+from functools import lru_cache
 from pathlib import Path
 
 try:
@@ -17,6 +19,7 @@ except ImportError:
 
 XMP_HEADER = b'http://ns.adobe.com/xap/1.0/\x00'
 XMP_UUID = uuid.UUID('be7acfcb-97a9-42e8-9c71-999491e3afac').bytes
+HEIF_XMP_CONFIG = Path(__file__).with_name('heif_xmp.config')
 
 
 def xmp_packet(cid):
@@ -58,6 +61,33 @@ def jpeg_insert_position(file):
         if first and marker == 0xe0:
             insert = file.tell()
         first = False
+
+
+@lru_cache(maxsize=4)
+def check_heif_exiftool(executable):
+    try:
+        result = subprocess.run([executable, '-ver'], capture_output=True, text=True, timeout=15, check=True)
+        version = tuple(int(part) for part in result.stdout.strip().split('.'))
+    except (OSError, ValueError, subprocess.SubprocessError) as error:
+        raise ValueError('无法检查 ExifTool 版本') from error
+    if version < (13, 49):
+        raise ValueError('HEIC/HEIF 内嵌写入需要 ExifTool 13.49 或更新版本')
+
+
+def write_heif(photo, output, cid):
+    executable = os.environ.get('CID_EXIFTOOL', 'exiftool')
+    check_heif_exiftool(executable)
+    try:
+        result = subprocess.run(
+            [executable, '-config', str(HEIF_XMP_CONFIG), '-api', 'largefilesupport=1', '-q', '-o', '-',
+             f'-XMP-livephoto:ContentIdentifier={cid}', f'/proc/self/fd/{photo.fileno()}'],
+            pass_fds=(photo.fileno(),), stdout=output, stderr=subprocess.PIPE, timeout=120, check=False,
+        )
+    except (OSError, subprocess.SubprocessError) as error:
+        raise ValueError('无法写入 HEIC/HEIF 元数据') from error
+    message = result.stderr.decode('utf-8', 'replace').strip()
+    if result.returncode or 'Warning:' in message or 'Error:' in message:
+        raise ValueError(f'无法写入 HEIC/HEIF 元数据：{message[:400]}' if message else '无法写入 HEIC/HEIF 元数据')
 
 
 def check_mp4(file):
@@ -106,10 +136,12 @@ def video_fingerprint(file, size):
     last = max(first, size - 65536)
     for offset, length in ((0, first), (last, size - last)):
         file.seek(offset)
-        data = file.read(length)
-        if len(data) != length:
-            raise ValueError('读取视频检查数据失败')
-        digest.update(data)
+        while length:
+            data = file.read(length)
+            if not data:
+                raise ValueError('读取视频检查数据失败')
+            digest.update(data)
+            length -= len(data)
     return digest.hexdigest()
 
 
@@ -286,8 +318,8 @@ def embed_pair(image, video, cid, directories=None):
     if directories is None:
         with lock_pair(image, video) as directories:
             return embed_pair(image, video, cid, directories)
-    if image.suffix.lower() not in ('.jpg', '.jpeg') or video.suffix.lower() != '.mp4':
-        raise ValueError('内嵌模式目前支持 JPEG 照片与 MP4 视频')
+    if image.suffix.lower() not in ('.jpg', '.jpeg', '.heic', '.heif') or video.suffix.lower() != '.mp4':
+        raise ValueError('内嵌模式目前支持 JPEG、HEIC、HEIF 照片与 MP4 视频')
     recovered = recover_pair(image, video, directories)
     if recovered:
         return recovered
@@ -307,7 +339,8 @@ def embed_pair(image, video, cid, directories=None):
             raise ValueError('视频存在多个硬链接，不能安全内嵌')
         if hasattr(os, 'geteuid') and os.geteuid() not in (0, motion_stat.st_uid):
             raise ValueError('当前用户不能保留视频的修改时间，请调整文件所有者或容器用户')
-        insert_at = jpeg_insert_position(photo)
+        is_heif = image.suffix.lower() in ('.heic', '.heif')
+        insert_at = None if is_heif else jpeg_insert_position(photo)
         video_size = check_mp4(motion)
         fingerprint = video_fingerprint(motion, video_size)
         try:
@@ -315,10 +348,13 @@ def embed_pair(image, video, cid, directories=None):
             info = os.fstat(fd)
             temporary_identity = (info.st_dev, info.st_ino)
             with os.fdopen(fd, 'wb') as output:
-                photo.seek(0)
-                output.write(photo.read(insert_at))
-                output.write(jpeg_segment)
-                shutil.copyfileobj(photo, output, 1024 * 1024)
+                if is_heif:
+                    write_heif(photo, output, cid)
+                else:
+                    photo.seek(0)
+                    output.write(photo.read(insert_at))
+                    output.write(jpeg_segment)
+                    shutil.copyfileobj(photo, output, 1024 * 1024)
                 output.flush()
                 if hasattr(os, 'fchown'):
                     os.fchown(output.fileno(), photo_stat.st_uid, photo_stat.st_gid)

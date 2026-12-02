@@ -61,6 +61,7 @@
     .results-toolbar .count { margin-left: auto; color: #7c899e; font-size: 12px; }
     .results-toolbar .btn { padding: 8px 11px; font-size: 12px; }
     .write-actions { margin-top: 14px; } .write-actions .btn { flex: 1; min-width: 140px; }
+    .activity-log { max-height: 240px; min-height: 80px; overflow: auto; padding: 12px; border-radius: 10px; background: #f6f8fd; color: #53627d; }
     .modal-backdrop { position: fixed; inset: 0; z-index: 10; display: grid; place-items: center; padding: 20px; background: #202b4670; backdrop-filter: blur(3px); }
     .modal { width: min(520px,100%); max-height: min(640px,90vh); overflow: auto; border-radius: 18px; padding: 24px; background: white; box-shadow: 0 24px 70px #17234230; }
     .geo-modal { width: min(980px,100%); max-height: 92vh; }
@@ -127,15 +128,19 @@
           <div class="section-head"><div><h2>生成配对信息</h2><p class="subtext">核对画面并选中要处理的照片</p></div></div>
           <label class="field">写入方式</label>
           <div class="scope">
-            <label><input type="radio" name="writeMode" value="embedded" checked><span><strong>写入媒体文件</strong><small>保留修改时间；目前支持 JPEG 与 MP4</small></span></label>
+            <label><input type="radio" name="writeMode" value="embedded" checked><span><strong>写入媒体文件</strong><small>保留修改时间；支持 JPEG、HEIC、HEIF 与 MP4</small></span></label>
             <label><input type="radio" name="writeMode" value="sidecar"><span><strong>单独生成 XMP</strong><small>不改写媒体，移动时需保留 XMP 文件</small></span></label>
           </div>
           <label class="field" for="cid">指定 CID <span class="muted">（可选，仅单组）</span></label>
           <input class="input" id="cid" type="text" placeholder="留空则自动生成 UUID">
           <label class="muted" style="display:block;margin-top:13px"><input type="checkbox" id="autoLink" disabled> 写入后自动关联到 Immich</label>
           <div class="row write-actions"><button class="btn primary" id="write">写入配对标识</button><button class="btn secondary" id="stop" disabled>停止后续处理</button></div>
-          <p class="hint">内嵌方式会修改媒体内容，但会保留原来的修改时间。已有 XMP、配对标识或不支持的结构会跳过。连接 Immich 后可直接关联，不触发逆地理编码。</p>
+          <p class="hint">内嵌方式会修改媒体内容，但会保留原来的修改时间。已有配对标识、不支持的结构及部分已有 XMP 的文件会跳过。连接 Immich 后可直接关联，不触发逆地理编码。</p>
           <pre id="results" role="status"></pre>
+        </section>
+        <section class="card">
+          <div class="section-head"><div><h2>操作日志</h2><p class="subtext">记录本次扫描、处理与地点更新</p></div><button class="btn quiet" id="clearLog">清空</button></div>
+          <pre id="activityLog" class="activity-log" role="log" aria-live="polite">暂无日志</pre>
         </section>
       </div>
       <section class="card">
@@ -217,6 +222,17 @@
   let geoItems = [], geoOffset = 0, geoMore = false, geoStopRequested = false, geoHasKey = false;
   let geoKeyPending = Promise.resolve();
   const $ = id => document.getElementById(id);
+  let activityLog = [];
+  try { activityLog = JSON.parse(sessionStorage.getItem('mediaActivityLog') || '[]'); if (!Array.isArray(activityLog)) activityLog = []; } catch (_) {}
+  function showActivityLog() { $('activityLog').textContent = activityLog.join('\n') || '暂无日志'; $('activityLog').scrollTop = $('activityLog').scrollHeight; }
+  function logActivity(message) {
+    activityLog.push('[' + new Date().toLocaleTimeString() + '] ' + message);
+    if (activityLog.length > 500) activityLog = activityLog.slice(-500);
+    try { sessionStorage.setItem('mediaActivityLog', JSON.stringify(activityLog)); } catch (_) {}
+    showActivityLog();
+  }
+  $('clearLog').onclick = () => { activityLog = []; try { sessionStorage.removeItem('mediaActivityLog'); } catch (_) {} showActivityLog(); };
+  showActivityLog();
   async function api(path, data) {
     const response = await fetch(path, {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(data)});
     const result = await response.json();
@@ -273,10 +289,11 @@
       await api('/api/immich/connect', details);
       localStorage.setItem('immichAddress', details.address); localStorage.setItem('immichEmail', details.email); localStorage.setItem('immichRoot', details.root);
       $('immichPassword').value = ''; await updateImmichStatus(); $('autoLink').checked = true; $('immichDialog').hidden = true;
-    } catch (error) { $('immichStatus').textContent = error.message; }
+      logActivity('Immich 已连接');
+    } catch (error) { $('immichStatus').textContent = error.message; logActivity('Immich 连接失败，请检查连接设置'); }
   };
   $('immichDisconnect').onclick = async () => { await api('/api/immich/disconnect', {}); await updateImmichStatus(); };
-  $('logout').onclick = async () => { try { await api('/api/logout', {}); } finally { pairs = []; geoItems = []; $('geoKey').value = ''; showPairs(); showAuth(false); } };
+  $('logout').onclick = async () => { try { await api('/api/logout', {}); } finally { pairs = []; geoItems = []; $('geoKey').value = ''; $('clearLog').click(); showPairs(); showAuth(false); } };
   document.querySelectorAll('[data-close]').forEach(button => button.onclick = () => { $(button.dataset.close).hidden = true; });
   document.querySelectorAll('.modal-backdrop').forEach(dialog => dialog.addEventListener('click', event => { if (event.target === dialog) dialog.hidden = true; }));
   function addText(parent, tag, value, cls) {
@@ -357,13 +374,15 @@
   }
   $('scan').onclick = async () => {
     $('scan').disabled = true; $('status').textContent = '正在扫描…'; $('results').textContent = '';
+    logActivity('开始扫描：' + ($('directory').value.trim() || '.'));
     try {
       const crossDirectory = $('crossDirectory').checked;
       const data = await api('/api/scan', {directory:$('directory').value.trim() || '.', crossDirectory});
       pairs = data.pairs; showPairs(); updateCount();
       $('status').textContent = '找到 ' + pairs.length + ' 组，' + (crossDirectory ? data.ambiguous + ' 个文件名存在多个候选' : '跳过 ' + data.ambiguous + ' 组存在多个候选的文件') + '。' + (data.truncated ? '结果已达到上限，请选择更小的目录。' : '');
       if (data.unreadable?.length) $('status').textContent += ' 无法读取 ' + data.unreadable.length + ' 个目录：' + data.unreadable.slice(0, 3).join('、') + '。请检查容器挂载和目录权限。';
-    } catch (error) { $('status').textContent = error.message; }
+      logActivity($('status').textContent);
+    } catch (error) { $('status').textContent = error.message; logActivity('扫描失败：' + error.message); }
     finally { $('scan').disabled = false; }
   };
   $('selectAll').onclick = () => { document.querySelectorAll('.choice').forEach(input => { const pair = pairs[Number(input.value)]; input.checked = !pair.ambiguous && (pair.pendingRecovery || (!pair.hasSidecar && !pair.hasIdentifier)); }); updateCount(); };
@@ -373,10 +392,12 @@
     const selected = selection(); if (!selected.length) { $('results').textContent = '请先选择文件。'; return; }
     if (!confirm('将所选 ' + selected.length + ' 组照片和视频关联到 Immich，请确认配对正确。')) return;
     const messages = [];
+    logActivity('开始关联 ' + selected.length + ' 组媒体');
     for (const pair of selected) {
       try { const data = await api('/api/immich/link', pair); messages.push(pair.image + ': ' + data.status); }
       catch (error) { messages.push(pair.image + ': ' + error.message); }
       $('results').textContent = messages.join('\n');
+      logActivity(messages[messages.length - 1]);
     }
   };
   $('write').onclick = async () => {
@@ -387,19 +408,21 @@
     if (!confirm('将为 ' + selected.length + ' 组文件' + (mode === 'embedded' ? '写入文件内' : '创建 XMP 侧车') + '。请确认每组照片和视频属于同一张动态照片。')) return;
     $('write').disabled = true; $('stop').disabled = false; stopRequested = false;
     const messages = [];
+    logActivity('开始处理 ' + selected.length + ' 组媒体（' + (mode === 'embedded' ? '写入媒体文件' : '生成 XMP 侧车') + '）');
     try {
       for (const [index, pair] of selected.entries()) {
-        if (stopRequested) { messages.push('已停止后续处理。'); break; }
+        if (stopRequested) { messages.push('已停止后续处理。'); logActivity('已停止后续处理'); break; }
         $('results').textContent = '正在处理 ' + (index + 1) + '/' + selected.length + '…\n' + messages.join('\n');
         const data = await api('/api/write', {pairs:[pair], cid:customCid, mode, autoLink:$('autoLink').checked});
         const result = data.results[0];
         messages.push(result.image + ': ' + (result.error ? '跳过：' + result.error : '已写入 ' + result.cid + (result.linked ? '，' + result.linked : result.linkError ? '；关联失败：' + result.linkError : '')));
+        logActivity(messages[messages.length - 1]);
         if (result.cid) {
           pairs.forEach(item => { if (item.image === pair.image || item.video === pair.video) { item.pendingRecovery = false; if (mode === 'embedded') item.hasIdentifier = true; else item.hasSidecar = true; } });
         }
       }
-    } catch (error) { messages.push('处理已中断：' + error.message); }
-    finally { $('results').textContent = messages.join('\n'); $('write').disabled = false; $('stop').disabled = true; showPairs(); updateCount(); }
+    } catch (error) { messages.push('处理已中断：' + error.message); logActivity(messages[messages.length - 1]); }
+    finally { $('results').textContent = messages.join('\n'); $('write').disabled = false; $('stop').disabled = true; showPairs(); updateCount(); logActivity('本次处理结束'); }
   };
   $('geoOpen').onclick = async () => {
     $('geoDialog').hidden = false; $('geoStatus').textContent = '';
@@ -419,7 +442,8 @@
     try {
       await api('/api/geo/connect', {host:$('geoHost').value, port:$('geoPort').value, user:$('geoUser').value, database:$('geoDbName').value, password:$('geoDbPassword').value});
       $('geoDbPassword').value = ''; $('geoDbStatus').textContent = '数据库已连接'; $('geoDbDetails').open = false;
-    } catch (error) { $('geoDbStatus').textContent = error.message; }
+      logActivity('地点数据库已连接');
+    } catch (error) { $('geoDbStatus').textContent = error.message; logActivity('地点数据库连接失败，请检查连接设置'); }
   };
   function queueGeoKeySave() {
     geoKeyPending = geoKeyPending.catch(() => {}).then(async () => {
@@ -468,14 +492,16 @@
     catch (error) { $('geoStatus').textContent = error.message; return; }
     if (!selected.length || !geoHasKey) { $('geoStatus').textContent = '请填写 API Key 并选择媒体。'; return; }
     $('geoPreview').disabled = true; $('geoApply').disabled = true; $('geoStop').disabled = false; geoStopRequested = false;
+    logActivity('开始预览 ' + selected.length + ' 项地点');
     for (const [index, item] of selected.entries()) {
       if (geoStopRequested) break;
       $('geoStatus').textContent = '正在预览 ' + (index + 1) + ' / ' + selected.length + '…';
       try { const result = await api('/api/geo/preview', {id:item.id}); Object.assign(item, result.old); item.place = result.place; item.error = ''; }
-      catch (error) { item.place = null; item.error = error.message; }
+      catch (error) { item.place = null; item.error = error.message; logActivity('地点预览失败：' + item.originalFileName + '：' + error.message); }
       showGeoItems();
     }
     $('geoStatus').textContent = geoStopRequested ? '已停止后续预览。' : '预览完成，请核对地点后再写回。';
+    logActivity($('geoStatus').textContent);
     $('geoPreview').disabled = false; $('geoApply').disabled = false; $('geoStop').disabled = true;
   };
   $('geoApply').onclick = async () => {
@@ -487,7 +513,9 @@
       const data = await api('/api/geo/apply', {ids:selected.map(item => item.id)});
       for (const result of data.results) { const item = geoItems.find(entry => entry.id === result.id); if (result.error) item.error = result.error; else { Object.assign(item, result.place); item.place = null; item.error = ''; item.selected = false; } }
       showGeoItems(); $('geoStatus').textContent = '写入完成：' + data.results.filter(result => !result.error).length + ' 项成功，' + data.results.filter(result => result.error).length + ' 项未写入。';
-    } catch (error) { $('geoStatus').textContent = error.message; }
+      logActivity($('geoStatus').textContent);
+      for (const result of data.results.filter(result => result.error)) logActivity('地点写入失败：' + (geoItems.find(item => item.id === result.id)?.originalFileName || result.id) + '：' + result.error);
+    } catch (error) { $('geoStatus').textContent = error.message; logActivity('地点写入失败：' + error.message); }
     finally { $('geoApply').disabled = false; }
   };
   fetch('/api/session').then(response => response.json()).then(session => session.authenticated ? showApp() : showAuth(session.setupRequired))
