@@ -142,7 +142,7 @@
           <pre id="results" role="status"></pre>
         </section>
         <section class="card">
-          <div class="section-head"><div><h2>提取旧版合体动态照片</h2><p class="subtext">从 JPEG 中提取照片和视频并写入相同的配对标识</p></div></div>
+          <div class="section-head"><div><h2>提取鸿蒙 4.2 及之前的动态照片</h2><p class="subtext">从 JPEG 中提取照片和视频并写入相同的配对标识</p></div></div>
           <p class="hint">使用上方选择的图库目录。原文件保持不变，结果保存在同目录的 Immich-Moving-Photos 文件夹中；请先预览并选择。</p>
           <div class="row write-actions"><button class="btn secondary" id="legacyScan">查找合体照片</button><button class="btn primary" id="legacyWrite" disabled>提取所选照片</button></div>
           <div id="legacyStatus" class="status" role="status"></div>
@@ -220,6 +220,7 @@
         <div><label class="field" for="geoKey">Petal Maps API Key</label><div class="row"><input class="input path-input" id="geoKey" type="password" autocomplete="off" placeholder="填写可调用逆地理编码的 Key"><button class="btn secondary" id="geoSaveKey">保存</button></div><span class="muted" id="geoKeyStatus">填写后自动保存到容器的持久化目录</span></div>
         <div><label class="field" for="geoScope">处理范围</label><select class="input" id="geoScope"><option value="all">当前账户的全部媒体</option><option value="directory">主界面选择的文件夹及子目录</option></select></div>
       </div>
+      <p class="hint"><span>需要自行提供有逆地理编码权限的 API Key。没有 Key？可在支持 Skills 的 AI 助手中安装并运行</span> <a href="https://github.com/dgh1818/immich_ohos/blob/v2.4.1-ohos-hdr/.agents/skills/immich-ohos-petal-map/SKILL.md" target="_blank" rel="noopener noreferrer">immich-ohos-petal-map Skill</a><span>，按引导申请并配置；请在本页输入 Key。</span></p>
       <div class="row" style="margin-top:14px"><button class="btn primary" id="geoLoad">读取带坐标的媒体</button><button class="btn secondary" id="geoSelectAll">全选本页</button><button class="btn secondary" id="geoPrevious">上一页</button><button class="btn secondary" id="geoNext">下一页</button><span class="muted" id="geoPage"></span></div>
       <div id="geoList" class="geo-list"><div class="empty">读取媒体后在此选择要处理的项目</div></div>
       <div class="row" style="margin-top:14px"><button class="btn secondary" id="geoPreview">预览新地点</button><button class="btn quiet" id="geoStop" disabled>停止预览</button><button class="btn primary" id="geoApply">写回已预览的地点</button></div>
